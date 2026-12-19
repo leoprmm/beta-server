@@ -1,17 +1,20 @@
-import { loadModule, hasModule } from '../registry.js';
+import { loadModule } from '../registry.js';
 
 // Router por hash (#/home). Monta/desmonta módulos según el contrato { id, meta, mount, unmount }.
-export function createRouter({ container, ctx, ids, onChange }) {
+// getIds() devuelve los ids activos en ese momento (puede cambiar desde el panel "+").
+export function createRouter({ container, ctx, getIds, onChange }) {
   let active = null;
   let seq = 0;
 
   const idFromHash = () => {
+    const ids = getIds();
     const id = location.hash.replace(/^#\/?/, '');
-    return ids.includes(id) && hasModule(id) ? id : ids[0];
+    return ids.includes(id) ? id : ids[0];
   };
 
   async function render() {
     const id = idFromHash();
+    if (location.hash !== `#/${id}`) location.replace(`#/${id}`); // corrige hash inválido o módulo desactivado
     if (active?.id === id) return;
     const run = ++seq;
     const mod = await loadModule(id);
@@ -29,9 +32,9 @@ export function createRouter({ container, ctx, ids, onChange }) {
   return {
     start() {
       window.addEventListener('hashchange', render);
-      if (!location.hash) location.replace(`#/${ids[0]}`);
       return render();
     },
+    refresh: render,
     stop() {
       window.removeEventListener('hashchange', render);
       active?.unmount();
