@@ -2,8 +2,8 @@ import { listModules } from '../registry.js';
 import { PROTECTED_ID } from '../core/modulesPrefs.js';
 import { iconSvg } from './icons.js';
 
-// Panel (sheet) para activar o desactivar módulos. Solo anima transform y opacity.
-export function createModulesPanel({ getEnabled, onToggle }) {
+// Panel (sheet) para activar o desactivar módulos y cerrar sesión. Solo anima transform y opacity.
+export function createModulesPanel({ getEnabled, onToggle, userEmail = '', onLogout = null }) {
   const backdrop = document.createElement('div');
   backdrop.className = 'sheet-backdrop';
 
@@ -18,10 +18,22 @@ export function createModulesPanel({ getEnabled, onToggle }) {
       <h2>Módulos</h2>
       <button type="button" class="btn btn-sm btn-ghost" data-role="close">Cerrar</button>
     </div>
-    <ul class="sheet-list" data-role="list"></ul>`;
+    <ul class="sheet-list" data-role="list"></ul>
+    ${
+      onLogout
+        ? `<div class="sheet-account">
+            <span class="sheet-email text-muted" data-role="email"></span>
+            <button type="button" class="btn btn-sm btn-ghost" data-role="logout">Cerrar sesión</button>
+          </div>`
+        : ''
+    }`;
 
   const list = sheet.querySelector('[data-role="list"]');
   const closeBtn = sheet.querySelector('[data-role="close"]');
+  const emailEl = sheet.querySelector('[data-role="email"]');
+  const logoutBtn = sheet.querySelector('[data-role="logout"]');
+  if (emailEl) emailEl.textContent = userEmail || 'Sesión activa';
+
   let entries = null;
   let isOpen = false;
   let opener = null;
@@ -92,6 +104,14 @@ export function createModulesPanel({ getEnabled, onToggle }) {
   });
   closeBtn.addEventListener('click', close);
   backdrop.addEventListener('click', close);
+
+  if (logoutBtn && onLogout) {
+    logoutBtn.addEventListener('click', async () => {
+      logoutBtn.disabled = true;
+      close();
+      await onLogout();
+    });
+  }
 
   return {
     nodes: [backdrop, sheet],
