@@ -1,0 +1,55 @@
+/* Temas: solo variables CSS controladas por [data-theme]. */
+:root,
+[data-theme='negro'] {
+  --bg: #0b0b0c;
+  --surface: #161618;
+  --fg: #f5f5f5;
+  --muted: #a1a1aa;
+  --border: #3a3a40;
+  --primary: #f5f5f5;
+  --on-primary: #0b0b0c;
+  --xp: #7c3aed;
+  --on-xp: #ffffff;
+  --edit: #2563eb;
+  --on-edit: #ffffff;
+  --focus: #93c5fd;
+  --radius: 12px;
+  --shadow: none;
+  --font: var(--font-base);
+}
+
+[data-theme='og'] {
+  --bg: #f6f1e7;
+  --surface: #fffdf8;
+  --fg: #1c1917;
+  --muted: #57534e;
+  --border: #c9c0ad;
+  --primary: #1c1917;
+  --on-primary: #fffdf8;
+  --xp: #6d28d9;
+  --on-xp: #ffffff;
+  --edit: #1d4ed8;
+  --on-edit: #ffffff;
+  --focus: #1d4ed8;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  --font: var(--font-base);
+}
+
+[data-theme='pixel'] {
+  --bg: #1a1033;
+  --surface: #2a1b4d;
+  --fg: #fdf6e3;
+  --muted: #c4b5fd;
+  --border: #fdf6e3;
+  --primary: #ffd166;
+  --on-primary: #1a1033;
+  --xp: #7c3aed;
+  --on-xp: #ffffff;
+  --edit: #2563eb;
+  --on-edit: #ffffff;
+  --focus: #ffd166;
+  --radius: 0px;
+  --shadow: 4px 4px 0 #000;
+  --font: var(--font-mono);
+}
