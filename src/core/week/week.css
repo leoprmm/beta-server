@@ -1,0 +1,109 @@
+/* Módulo Week: mobile-first, variables de tema, sin backdrop-filter. */
+.week-days {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+}
+
+.week-days::-webkit-scrollbar {
+  display: none;
+}
+
+.week-day {
+  flex-direction: column;
+  gap: 2px;
+  min-width: 56px;
+  min-height: 60px;
+  padding: 6px 10px;
+}
+
+.week-day-name {
+  font-size: 0.75rem;
+}
+
+.week-day-num {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.week-day.is-today:not([aria-pressed='true']) {
+  border-color: var(--primary);
+  border-width: 2px;
+}
+
+.week-day-title {
+  font-size: 1.125rem;
+}
+
+.week-form {
+  display: grid;
+  gap: 10px;
+}
+
+.week-form input {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 12px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.week-form-row {
+  display: flex;
+  gap: 8px;
+}
+
+.week-form-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.week-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.week-item {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.week-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.week-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.week-item.is-done .week-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.week-task {
+  border-style: dashed;
+}
+
+.week-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.week-empty {
+  padding: 32px 0;
+  text-align: center;
+}

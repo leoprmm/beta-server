@@ -2,9 +2,9 @@
 // Cada módulo exporta { id, meta, mount(container, ctx), unmount() }.
 
 const coreModules = {
-  home: () => import('./modules/home/index.js'),
-  task: () => import('./modules/task/index.js'),
-  week: () => import('./modules/week/index.js'),
+  home: () => import('./core/home/index.js'),
+  task: () => import('./core/task/index.js'),
+  week: () => import('./core/week/index.js'),
   store: () => import('./modules/store/index.js'),
 };
 

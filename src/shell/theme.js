@@ -11,6 +11,7 @@ let current = DEFAULT_THEME;
 function apply(name) {
   current = THEMES.includes(name) ? name : DEFAULT_THEME;
   document.documentElement.setAttribute('data-theme', current);
+  document.dispatchEvent(new CustomEvent('themechange', { detail: current }));
 }
 
 // Aplica el tema guardado. Mientras no haya data-theme el body está oculto (ver style.css),
