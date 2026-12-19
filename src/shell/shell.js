@@ -41,6 +41,10 @@ export async function mountShell(root, ctx) {
   }
   select.value = ctx.theme.get();
   select.addEventListener('change', () => ctx.theme.set(select.value));
+  // El shell vive toda la sesión; mantiene el selector sincronizado si otro módulo cambia el tema.
+  document.addEventListener('themechange', () => {
+    select.value = ctx.theme.get();
+  });
 
   const router = createRouter({
     container: view,
