@@ -1,47 +1,65 @@
-// Única puerta de acceso a datos. Hoy: localAdapter; luego: Firebase.
+// Única puerta de acceso a datos.
+// Usa firebaseAdapter cuando hay sesión activa en Firebase; localAdapter como fallback.
+import { isFirebaseConfigured, db } from './firebase.js';
+import { firebaseAdapter } from './firebaseAdapter.js';
 import { localAdapter } from './localAdapter.js';
 import { getCurrentUser } from '../core/user.js';
 
-const adapter = localAdapter;
-const listeners = new Map(); // "uid/col" -> Set<fn>
+export const DEFAULT_ENABLED_MODULES = ['home', 'today', 'task', 'store'];
+export const DEFAULT_THEME_VALUE = 'negro';
 
-const uidOf = () => getCurrentUser().uid;
+let activeAdapter = localAdapter;
+let activeUid = null;
 
-async function notify(uid, col) {
-  const set = listeners.get(`${uid}/${col}`);
-  if (!set || !set.size) return;
-  const docs = await adapter.list(uid, col);
-  set.forEach((fn) => fn(docs));
+const uidOf = () => activeUid ?? getCurrentUser().uid;
+
+// Cambia el adaptador y el uid según la sesión activa.
+// Si uid es válido y Firebase está configurado, usa Firestore; si no, cae a localAdapter.
+export function setRepoSession({ uid = null, useFirebase = isFirebaseConfigured } = {}) {
+  activeUid = uid;
+  const canUseFirebase = Boolean(useFirebase && isFirebaseConfigured && db && uid);
+  activeAdapter = canUseFirebase ? firebaseAdapter : localAdapter;
+  return activeAdapter === firebaseAdapter ? 'firebase' : 'local';
+}
+
+export const getRepoMode = () => (activeAdapter === firebaseAdapter ? 'firebase' : 'local');
+
+// Inicializa documentos base de un usuario nuevo si aún no existen en users/{uid}/settings.
+export async function ensureUserDefaults() {
+  const [modulesDoc, themeDoc] = await Promise.all([
+    repo.get('settings', 'modules'),
+    repo.get('settings', 'theme'),
+  ]);
+
+  const writes = [];
+  if (!modulesDoc) {
+    writes.push(repo.save('settings', { id: 'modules', enabled: [...DEFAULT_ENABLED_MODULES] }));
+  }
+  if (!themeDoc) {
+    writes.push(repo.save('settings', { id: 'theme', value: DEFAULT_THEME_VALUE }));
+  }
+  if (writes.length) await Promise.all(writes);
 }
 
 export const repo = {
   async get(col, id) {
-    return adapter.get(uidOf(), col, id);
+    return activeAdapter.get(uidOf(), col, id);
   },
 
   async save(col, data) {
-    const uid = uidOf();
-    const doc = await adapter.save(uid, col, data);
-    await notify(uid, col);
-    return doc;
+    return activeAdapter.save(uidOf(), col, data);
   },
 
   async list(col) {
-    return adapter.list(uidOf(), col);
+    return activeAdapter.list(uidOf(), col);
   },
 
   async remove(col, id) {
-    const uid = uidOf();
-    await adapter.remove(uid, col, id);
-    await notify(uid, col);
+    return activeAdapter.remove(uidOf(), col, id);
   },
 
-  // Devuelve una función para cancelar la suscripción.
+  // Devuelve una función para cancelar la suscripción (limpia onSnapshot o listener local).
   subscribe(col, fn) {
-    const k = `${uidOf()}/${col}`;
-    if (!listeners.has(k)) listeners.set(k, new Set());
-    listeners.get(k).add(fn);
-    this.list(col).then(fn);
-    return () => listeners.get(k)?.delete(fn);
+    return activeAdapter.subscribe(uidOf(), col, fn);
   },
 };

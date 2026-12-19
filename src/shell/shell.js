@@ -3,6 +3,7 @@ import { createModulesPanel } from './modulesPanel.js';
 import { iconSvg, PLUS_ICON } from './icons.js';
 import { loadModule } from '../registry.js';
 import { saveEnabledModules } from '../core/modulesPrefs.js';
+import { isAuthEnabled, logout } from '../core/auth.js';
 
 export async function mountShell(root, ctx) {
   let enabled = [...ctx.user.enabledModules];
@@ -18,7 +19,7 @@ export async function mountShell(root, ctx) {
       </nav>
       <div class="shell-main">
         <header class="topbar">
-          <strong class="brand">beta</strong>
+          <strong class="brand">Lighter</strong>
           <label class="theme-picker">
             <span class="text-muted">Tema</span>
             <select data-role="theme"></select>
@@ -66,11 +67,12 @@ export async function mountShell(root, ctx) {
     select.append(o);
   }
   select.value = ctx.theme.get();
-  select.addEventListener('change', () => ctx.theme.set(select.value));
-  // El shell vive toda la sesión; mantiene el selector sincronizado si otro módulo cambia el tema.
-  document.addEventListener('themechange', () => {
+  const onSelectTheme = () => ctx.theme.set(select.value);
+  const onThemeChange = () => {
     select.value = ctx.theme.get();
-  });
+  };
+  select.addEventListener('change', onSelectTheme);
+  document.addEventListener('themechange', onThemeChange);
 
   const router = createRouter({
     container: view,
@@ -85,6 +87,8 @@ export async function mountShell(root, ctx) {
   // Activa/desactiva un módulo: persiste vía repo.js y refresca barra y ruta.
   const panel = createModulesPanel({
     getEnabled: () => enabled,
+    userEmail: ctx.user.email ?? '',
+    onLogout: isAuthEnabled ? logout : null,
     async onToggle(id, on) {
       enabled = await saveEnabledModules(ctx.repo, on ? [...enabled, id] : enabled.filter((x) => x !== id));
       ctx.user.enabledModules = enabled;
@@ -93,9 +97,21 @@ export async function mountShell(root, ctx) {
     },
   });
   root.append(...panel.nodes);
-  addBtn.addEventListener('click', () => panel.open(addBtn));
+  const onAddClick = () => panel.open(addBtn);
+  addBtn.addEventListener('click', onAddClick);
 
   await renderNav();
   await router.start();
-  return router;
+
+  return {
+    router,
+    unmount() {
+      router.stop();
+      panel.destroy();
+      select.removeEventListener('change', onSelectTheme);
+      document.removeEventListener('themechange', onThemeChange);
+      addBtn.removeEventListener('click', onAddClick);
+      root.replaceChildren();
+    },
+  };
 }

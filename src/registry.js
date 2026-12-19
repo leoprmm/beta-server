@@ -3,8 +3,8 @@
 
 const coreModules = {
   home: () => import('./core/home/index.js'),
-  task: () => import('./core/task/index.js'),
   today: () => import('./core/today/index.js'),
+  task: () => import('./core/task/index.js'),
   store: () => import('./modules/store/index.js'),
 };
 

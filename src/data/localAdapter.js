@@ -6,6 +6,7 @@ const ROOT = 'beta';
 
 const prefix = (uid, col) => `${ROOT}:users/${uid}/${col}/`;
 const key = (uid, col, id) => prefix(uid, col) + id;
+const listeners = new Map(); // "uid/col" -> Set<fn>
 
 function read(k) {
   const raw = localStorage.getItem(k);
@@ -21,15 +22,31 @@ function newId() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+async function notify(uid, col) {
+  const set = listeners.get(`${uid}/${col}`);
+  if (!set || !set.size) return;
+  const docs = await localAdapter.list(uid, col);
+  set.forEach((fn) => fn(docs));
+}
+
 export const localAdapter = {
   async get(uid, col, id) {
     return read(key(uid, col, id));
   },
 
   async save(uid, col, data) {
+    const now = Date.now();
     const id = data.id ?? newId();
-    const doc = { ...data, id, schemaVersion: SCHEMA_VERSION };
+    const prev = read(key(uid, col, id));
+    const doc = {
+      ...data,
+      id,
+      schemaVersion: SCHEMA_VERSION,
+      createdAt: data.createdAt ?? prev?.createdAt ?? now,
+      updatedAt: now,
+    };
     localStorage.setItem(key(uid, col, id), JSON.stringify(doc));
+    await notify(uid, col);
     return doc;
   },
 
@@ -48,5 +65,14 @@ export const localAdapter = {
 
   async remove(uid, col, id) {
     localStorage.removeItem(key(uid, col, id));
+    await notify(uid, col);
+  },
+
+  subscribe(uid, col, fn) {
+    const k = `${uid}/${col}`;
+    if (!listeners.has(k)) listeners.set(k, new Set());
+    listeners.get(k).add(fn);
+    this.list(uid, col).then(fn);
+    return () => listeners.get(k)?.delete(fn);
   },
 };
