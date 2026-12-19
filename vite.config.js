@@ -1,4 +1,4 @@
-﻿import { defineConfig } from 'vite'
+import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
@@ -27,7 +27,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Precache de todo el shell y los chunks de mÃ³dulos para funcionar sin internet.
+        // Precache de todo el shell y los chunks de modulos para funcionar sin internet.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,json,woff2}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,

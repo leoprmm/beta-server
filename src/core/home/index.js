@@ -1,16 +1,6 @@
 import './home.css';
-import {
-  subscribeStats,
-  completeTask,
-  completeBlock,
-  computeStreak,
-  currentWeekKey,
-  rewardFor,
-  BLOCK_REWARD,
-  XP_PER_LEVEL,
-} from '../progression.js';
-
-const RANK = { alta: 0, media: 1, baja: 2 };
+import { subscribeStats, computeStreak, XP_PER_LEVEL } from '../progression.js';
+import { createTaskList, normalize, todayStr } from '../taskUi.js';
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -40,8 +30,6 @@ export default {
   mount(container, ctx) {
     const { repo, monito, theme } = ctx;
     let tasks = [];
-    let blocks = [];
-    let stats = { xp: 0, level: 1, coins: 0 };
 
     container.innerHTML = `
       <h1>Home</h1>
@@ -58,7 +46,7 @@ export default {
       </section>
       <section class="home-today">
         <h2>Hoy</h2>
-        <ul class="home-list" data-role="list"></ul>
+        <div data-role="list"></div>
       </section>
       <section class="card home-themes">
         <span class="text-muted">Tema</span>
@@ -68,7 +56,6 @@ export default {
     const q = (r) => container.querySelector(`[data-role="${r}"]`);
     const bubble = q('bubble');
     const monitoBtn = q('monito');
-    const list = q('list');
     const themesEl = q('themes');
 
     // --- Monito ---
@@ -80,7 +67,7 @@ export default {
     }
 
     function contextPhrase() {
-      const pending = tasks.filter((t) => t.status !== 'done').length;
+      const pending = tasks.filter((t) => !t.completed).length;
       const streak = computeStreak(tasks);
       const pool = ['idle'];
       if (!pending) pool.push('noPending', 'noPending');
@@ -89,13 +76,15 @@ export default {
       return monito.say(key, { n: streak });
     }
 
-    monitoBtn.addEventListener('click', () => {
+    const onMonitoClick = () => {
       monitoBtn.classList.remove('bounce');
       void monitoBtn.offsetWidth;
       monitoBtn.classList.add('bounce');
       speak(contextPhrase());
-    });
-    monitoBtn.addEventListener('animationend', () => monitoBtn.classList.remove('bounce'));
+    };
+    const onMonitoEnd = () => monitoBtn.classList.remove('bounce');
+    monitoBtn.addEventListener('click', onMonitoClick);
+    monitoBtn.addEventListener('animationend', onMonitoEnd);
     speak(monito.greeting());
 
     // --- Temas ---
@@ -107,86 +96,54 @@ export default {
       return b;
     });
     const syncThemes = () => themeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === theme.get())));
-    themesEl.addEventListener('click', (e) => {
+    const onThemeClick = (e) => {
       const b = e.target.closest('[data-theme]');
       if (b) theme.set(b.dataset.theme);
-    });
+    };
+    themesEl.addEventListener('click', onThemeClick);
     document.addEventListener('themechange', syncThemes);
     syncThemes();
 
-    // --- Hoy ---
-    function floatText(anchor, r) {
-      const f = el('span', 'float-reward', `+${r.xp} XP · +${r.coins} 🪙${r.leveledUp ? ' · ¡Nivel!' : ''}`);
-      f.addEventListener('animationend', () => f.remove());
-      anchor.append(f);
-    }
-
-    list.addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-action="complete"]');
-      if (!btn) return;
-      const card = btn.closest('[data-id]');
-      const id = card.dataset.id;
-      let r;
-      if (card.dataset.kind === 'task') {
-        const t = tasks.find((x) => x.id === id);
-        if (t) r = await completeTask(t);
-      } else {
-        const b = blocks.find((x) => x.id === id);
-        if (b) r = await completeBlock(b);
-      }
-      if (r) floatText(card, r);
-      speak(monito.say('taskComplete'));
+    // --- Hoy: lee pendientes y reminders de "tasks" ---
+    const list = createTaskList(q('list'), {
+      repo,
+      onToggle: (_item, res) => {
+        if (!res.undone) speak(monito.say('taskComplete'));
+      },
     });
 
-    function item(kind, doc, title, badge, label) {
-      const li = el('li', 'card home-item');
-      li.dataset.kind = kind;
-      li.dataset.id = doc.id;
-      const row = el('div', 'home-item-row');
-      row.append(el('span', 'home-item-title', title), el('span', 'badge', badge));
-      const b = el('button', 'btn btn-sm btn-xp', label);
-      b.type = 'button';
-      b.dataset.action = 'complete';
-      li.append(row, b);
-      return li;
-    }
-
     function renderToday() {
-      const weekKey = currentWeekKey();
-      const dayIdx = (new Date().getDay() + 6) % 7;
-
-      const topTasks = tasks
-        .filter((t) => t.status !== 'done')
-        .sort((a, b) => RANK[a.priority] - RANK[b.priority] || (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+      const today = todayStr();
+      const active = tasks.filter((t) => !t.completed);
+      // Vencidos y de hoy primero, luego los próximos; máximo 3.
+      const pending = active
+        .filter((t) => t.kind === 'pending')
+        .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+        .filter((t, _i, all) => (all.some((x) => x.dueDate && x.dueDate <= today) ? t.dueDate && t.dueDate <= today : true))
         .slice(0, 3);
-      const todayBlocks = blocks
-        .filter((b) => b.day === dayIdx && b.doneWeek !== weekKey)
-        .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
-
-      const nodes = [
-        ...topTasks.map((t) => item('task', t, t.title, t.priority, `Completar +${rewardFor(t.priority).xp} XP`)),
-        ...todayBlocks.map((b) => item('block', b, b.title, b.time || 'Bloque', `Hecho +${BLOCK_REWARD.xp} XP`)),
-      ];
-      list.replaceChildren(...(nodes.length ? nodes : [el('li', 'home-empty text-muted', 'Nada pendiente por hoy 🎉')]));
+      const reminders = active
+        .filter((t) => t.kind === 'reminder')
+        .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+        .slice(0, 2);
+      list.render([{ items: [...pending, ...reminders] }], 'Nada pendiente por hoy 🎉');
     }
 
     cleanup = [
       repo.subscribe('tasks', (docs) => {
-        tasks = docs;
-        renderToday();
-      }),
-      repo.subscribe('week', (docs) => {
-        blocks = docs;
+        tasks = docs.map(normalize);
         renderToday();
       }),
       subscribeStats((s) => {
-        stats = s;
         q('level').textContent = s.level;
         q('xp').textContent = s.xp % XP_PER_LEVEL;
         q('coins').textContent = s.coins;
         q('fill').style.transform = `scaleX(${(s.xp % XP_PER_LEVEL) / XP_PER_LEVEL})`;
       }),
+      () => list.destroy(),
       () => document.removeEventListener('themechange', syncThemes),
+      () => monitoBtn.removeEventListener('click', onMonitoClick),
+      () => monitoBtn.removeEventListener('animationend', onMonitoEnd),
+      () => themesEl.removeEventListener('click', onThemeClick),
     ];
   },
 
