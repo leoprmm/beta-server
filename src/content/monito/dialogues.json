@@ -1,0 +1,45 @@
+{
+  "greetingMorning": [
+    "¡Buenos días! Hoy se ve productivo.",
+    "¡Arriba! Un café y a darle.",
+    "Buen día. ¿Empezamos por lo más importante?",
+    "¡Amaneció! Vamos por esa primera tarea."
+  ],
+  "greetingAfternoon": [
+    "¡Buenas tardes! Aún queda mucho día.",
+    "Hola de nuevo. ¿Cómo va la tarde?",
+    "Mitad del día, ¡tú puedes!",
+    "Tarde perfecta para avanzar un poco más."
+  ],
+  "greetingNight": [
+    "Buenas noches. Un último empujoncito.",
+    "Ya casi cierras el día, ¡bien hecho!",
+    "Noche tranquila, ¿repasamos lo de mañana?",
+    "Descansar también es parte del plan."
+  ],
+  "taskComplete": [
+    "¡Eso es! Una menos.",
+    "¡Bien hecho! Se ganó su XP.",
+    "¡Tarea lista! Sigue así.",
+    "¡Plátano de oro para ti! 🍌",
+    "Qué crack, otra más al bolsillo."
+  ],
+  "noPending": [
+    "¡Sin pendientes! Disfruta el momento.",
+    "Todo al día. ¿Planeamos algo nuevo?",
+    "Lista vacía, mente tranquila.",
+    "¡Misión cumplida por hoy!"
+  ],
+  "streak": [
+    "¡Llevas {n} días seguidos! No lo rompas.",
+    "Racha de {n} días. ¡Imparable!",
+    "{n} días de racha, el monito está orgulloso.",
+    "¡{n} días en fila! Eso es constancia."
+  ],
+  "idle": [
+    "¿Me hiciste cosquillas? 🙈",
+    "Ooh ooh, aah aah.",
+    "Estoy aquí por si me necesitas.",
+    "Un paso a la vez, todo suma."
+  ]
+}

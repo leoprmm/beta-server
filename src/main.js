@@ -1,13 +1,12 @@
-﻿import './shell/themes.css';
+import './shell/themes.css';
 import './style.css';
 import './shell/shell.css';
 import { repo } from './data/repo.js';
 import { getCurrentUser } from './core/user.js';
 import { initTheme, theme } from './shell/theme.js';
 import { mountShell } from './shell/shell.js';
+import { monito } from './core/monito.js';
 
-// Mascota/asistente: stub hasta que exista content/monito.
-const monito = { say() {} };
 
 async function boot() {
   await initTheme();

@@ -144,3 +144,61 @@ button {
 :root {
   --icon-pencil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E");
 }
+
+/* Compartidos entre módulos */
+.btn-chip {
+  min-height: 36px;
+  padding: 0 14px;
+  flex: none;
+  background: var(--surface);
+  color: var(--fg);
+}
+
+.btn-chip[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--fg);
+}
+
+.btn-sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+}
+
+/* Feedback de recompensa: transform + opacity */
+.float-reward {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  padding: 4px 10px;
+  background: var(--xp);
+  color: var(--on-xp);
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.875rem;
+  pointer-events: none;
+  animation: float-up 1.1s ease-out forwards;
+}
+
+@keyframes float-up {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float-reward {
+    animation-duration: 0.01s;
+  }
+}
