@@ -1,0 +1,105 @@
+/* Lista y tarjetas compartidas de To do. Solo variables de tema; animaciones transform/opacity. */
+.todo-list-root {
+  position: relative;
+  display: grid;
+  gap: 12px;
+}
+
+.todo-section {
+  display: grid;
+  gap: 10px;
+}
+
+.todo-section-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.todo-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.todo-item {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.todo-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.todo-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.todo-item.is-done .todo-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.todo-meta {
+  font-size: 0.8125rem;
+}
+
+.todo-overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 2px 8px;
+  border: 1px solid var(--fg);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.todo-overdue::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+
+.todo-badge {
+  flex: none;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.todo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-xp[aria-pressed='true'] {
+  outline: 2px solid var(--on-xp);
+  outline-offset: -4px;
+}
+
+.todo-empty {
+  padding: 24px 0;
+  text-align: center;
+}
+
+.float-reward.is-undo {
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border);
+}

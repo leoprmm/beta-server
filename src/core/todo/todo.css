@@ -1,0 +1,18 @@
+/* Módulo To do: vista maestra y filtros ligeros en memoria. */
+.todo-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.todo-filters {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.todo-filters::-webkit-scrollbar {
+  display: none;
+}

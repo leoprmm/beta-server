@@ -16,7 +16,12 @@ export function sanitize(ids) {
 
 export async function loadEnabledModules(repo, defaults) {
   const doc = await repo.get(COLLECTION, DOC_ID);
-  return sanitize(doc?.enabled ?? defaults);
+  const raw = doc?.enabled;
+  if (!Array.isArray(raw)) return sanitize(defaults);
+  const hasStale = raw.some((id) => !hasModule(id));
+  const enabled = sanitize(hasStale ? [...raw, ...defaults] : raw);
+  if (hasStale) await repo.save(COLLECTION, { id: DOC_ID, enabled });
+  return enabled;
 }
 
 export async function saveEnabledModules(repo, ids) {

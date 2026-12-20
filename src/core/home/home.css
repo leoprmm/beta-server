@@ -84,48 +84,105 @@
   transition: transform 0.3s ease;
 }
 
-.home-today {
+/* Tira semanal integrada */
+.home-calendar {
   display: grid;
   gap: 10px;
 }
 
-.home-today h2 {
+.home-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.home-section-head h2 {
   font-size: 1.125rem;
 }
 
-.home-list {
-  list-style: none;
-  padding: 0;
+.home-calendar-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(44px, 1fr));
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+.home-calendar-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.home-day-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 68px;
+  padding: 8px 4px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.home-day-btn:active {
+  transform: scale(0.95);
+}
+
+.home-day-btn.is-today {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.home-day-name {
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.home-day-num {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.home-day-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1.5px solid transparent;
+}
+
+.home-day-btn.has-pending .home-day-dot {
+  background: var(--xp);
+  border-color: var(--xp);
+}
+
+.home-day-btn.is-today.has-pending .home-day-dot {
+  background: var(--on-primary);
+  border-color: var(--on-primary);
+}
+
+.home-day-btn.has-only-done .home-day-dot {
+  background: transparent;
+  border-color: var(--muted);
+}
+
+.home-day-btn.is-today.has-only-done .home-day-dot {
+  border-color: var(--on-primary);
+  opacity: 0.7;
+}
+
+.home-due {
   display: grid;
   gap: 10px;
-}
-
-.home-item {
-  position: relative;
-  display: grid;
-  gap: 8px;
-  overflow: hidden;
-}
-
-.home-item-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.home-item-title {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.home-item .btn {
-  justify-self: start;
-}
-
-.home-empty {
-  padding: 24px 0;
-  text-align: center;
 }
 
 .home-themes {

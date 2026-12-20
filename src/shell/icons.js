@@ -2,8 +2,8 @@
 // Los trazos con clase "cut" se pintan con el color de la cápsula para verse sobre el relleno.
 export const ICONS = {
   home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-  task: '<rect x="3" y="3" width="18" height="18" rx="3"/><path class="cut" d="M8 12l3 3 5-6"/>',
-  today: '<rect x="3" y="5" width="18" height="16" rx="3"/><path class="cut" d="M3 10h18M8 3v4M16 3v4"/>',
+  mind: '<path d="M12 5a3.5 3.5 0 0 0-6.5 1.8A3.5 3.5 0 0 0 4 10.5a3.5 3.5 0 0 0 1.2 5.7A3.8 3.8 0 0 0 12 18.5a3.8 3.8 0 0 0 6.8-2.3A3.5 3.5 0 0 0 20 10.5a3.5 3.5 0 0 0-1.5-3.7A3.5 3.5 0 0 0 12 5z"/><path class="cut" d="M12 5.5v13M8.5 9.5c.8 0 1.5.7 1.5 1.5M15.5 9.5c-.8 0-1.5.7-1.5 1.5M8.5 14.5c.8 0 1.5-.5 1.5-1.2M15.5 14.5c-.8 0-1.5-.5-1.5-1.2"/>',
+  todo: '<rect x="3" y="3" width="18" height="18" rx="3"/><path class="cut" d="M8 12l3 3 5-6"/>',
   store: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   rank: '<rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="16" y="14" width="4" height="6" rx="1"/>',
   stonks: '<path d="M3 18l6-7 4 4 8-9v12H3z"/>',

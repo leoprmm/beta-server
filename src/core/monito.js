@@ -15,7 +15,7 @@ function pick(key) {
 }
 
 export const monito = {
-  // key: greetingMorning | greetingAfternoon | greetingNight | taskComplete | noPending | streak | idle
+  // key: greetingMorning | greetingAfternoon | greetingNight | todoComplete | noPending | streak | idle
   say(key, vars = {}) {
     return pick(key).replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
   },
