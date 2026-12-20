@@ -3,22 +3,9 @@
 // - El Worker lee getAvailablePetActions() para construir las declaraciones de herramientas
 //   ({ name: id, description, parameters: inputSchema }).
 // - Cada tool call recibido del modelo se despacha con runPetAction(id, { getTodos, repo }, args).
-import { formatLocalDateTime, normalizeDueDate, todayYmd } from './dateUtils.js';
+import { normalizeDueDate, todayYmd } from './dateUtils.js';
 
 export const ENABLE_PET_AI = false;
-
-const CSV_BOM = '\uFEFF';
-const CSV_CRLF = '\r\n';
-const CSV_HEADERS = ['Titulo', 'Fecha', 'Estado', 'Tipo', 'Creado'];
-
-// Escapado RFC 4180: encierra entre comillas si contiene coma, comilla doble o salto de línea.
-export function escapeCsvCell(value) {
-  const str = value === null || value === undefined ? '' : String(value);
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
 
 function normalizeItem(raw) {
   return {
@@ -43,41 +30,6 @@ async function resolveTodos(context = {}) {
     return Array.isArray(docs) ? docs.map(normalizeItem) : [];
   }
   return [];
-}
-
-export function buildTodosCsv(todos) {
-  const lines = [CSV_HEADERS.map(escapeCsvCell).join(',')];
-  for (const item of todos) {
-    const row = [
-      item.title,
-      item.dueDate ?? '',
-      item.done ? 'Completado' : 'Pendiente',
-      item.dueDate ? 'Con fecha' : 'Nota',
-      formatLocalDateTime(item.createdAt),
-    ];
-    lines.push(row.map(escapeCsvCell).join(','));
-  }
-  return CSV_BOM + lines.join(CSV_CRLF) + CSV_CRLF;
-}
-
-function downloadCsvFile(csvContent, filename, customDownloader) {
-  if (typeof customDownloader === 'function') {
-    customDownloader(csvContent, filename);
-    return;
-  }
-  if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof document === 'undefined') {
-    return;
-  }
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  try {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 function formatSummaryMessage({ overdue, today, upcoming, unscheduled, completed, total }) {
@@ -142,36 +94,6 @@ export const PET_ACTIONS = [
         type: 'summary',
         data,
         message: formatSummaryMessage(data),
-      };
-    },
-  },
-  {
-    id: 'export_todos_csv',
-    label: 'Exportar a CSV / Excel',
-    description:
-      'Exporta los pendientes y notas del usuario a un archivo CSV (UTF-8 con BOM, RFC 4180) listo para abrir en Excel.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        includeCompleted: {
-          type: 'boolean',
-          description: 'Si es false excluye elementos completados (por defecto true).',
-        },
-      },
-      additionalProperties: false,
-    },
-    available: true,
-    async execute(context = {}, args = {}) {
-      const all = await resolveTodos(context);
-      const rows = args?.includeCompleted === false ? all.filter((t) => !t.done) : all;
-      const csv = buildTodosCsv(rows);
-      const filename = `lighter-todos-${todayYmd()}.csv`;
-      downloadCsvFile(csv, filename, context.downloadFile);
-      return {
-        ok: true,
-        type: 'toast',
-        message: `CSV exportado (${rows.length} elementos)`,
-        data: { count: rows.length, filename },
       };
     },
   },

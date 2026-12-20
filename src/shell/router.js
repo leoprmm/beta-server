@@ -12,6 +12,12 @@ export function createRouter({ container, ctx, getIds, onChange }) {
     return ids.includes(id) ? id : ids[0];
   };
 
+  function animateView() {
+    container.classList.remove('view-enter');
+    void container.offsetWidth;
+    container.classList.add('view-enter');
+  }
+
   async function render() {
     const id = idFromHash();
     if (location.hash !== `#/${id}`) location.replace(`#/${id}`); // corrige hash inválido o módulo desactivado
@@ -20,12 +26,14 @@ export function createRouter({ container, ctx, getIds, onChange }) {
     const mod = await loadModule(id);
     if (run !== seq) return; // llegó una navegación más nueva
 
+    const switching = Boolean(active);
     if (active) {
       active.unmount();
       container.replaceChildren();
     }
     active = mod;
     mod.mount(container, ctx);
+    if (switching) animateView();
     onChange?.(id, mod);
   }
 

@@ -1,4 +1,5 @@
-// Progresión: XP, nivel y monedas. Solo usa repo.js (colección "stats", documento "main").
+// Progresión: XP, nivel y monedas con actualización optimista.
+// Solo usa repo.js (colección "stats", documento "main").
 import { repo } from '../data/repo.js';
 import { toLocalYmd } from './dateUtils.js';
 
@@ -16,37 +17,119 @@ export const levelFromXp = (xp) => Math.floor(xp / XP_PER_LEVEL) + 1;
 
 const DEFAULT_STATS = { id: DOC_ID, xp: 0, level: 1, coins: 0 };
 
+let cachedStats = { ...DEFAULT_STATS };
+let statsUnsub = null;
+const statsListeners = new Set();
+let pendingWrites = 0;
+
+// Cola para serializar escrituras en Firestore y no perder sumas concurrentes.
+let queue = Promise.resolve();
+
+function normalizeStats(doc) {
+  const xp = Math.max(0, Number(doc?.xp) || 0);
+  const coins = Math.max(0, Number(doc?.coins) || 0);
+  return {
+    id: DOC_ID,
+    xp,
+    level: levelFromXp(xp),
+    coins,
+  };
+}
+
+function emitStats() {
+  const snapshot = { ...cachedStats };
+  statsListeners.forEach((fn) => fn(snapshot));
+}
+
+export function startStatsStore() {
+  if (statsUnsub) return;
+  statsUnsub = repo.subscribe(COLLECTION, (docs) => {
+    if (pendingWrites > 0) return;
+    cachedStats = normalizeStats(docs.find((d) => d.id === DOC_ID));
+    emitStats();
+  });
+}
+
+export function stopStatsStore() {
+  statsUnsub?.();
+  statsUnsub = null;
+  cachedStats = { ...DEFAULT_STATS };
+  pendingWrites = 0;
+  emitStats();
+}
+
 export const rewardForTodo = (item) => (item?.dueDate ? REWARDS.dated : REWARDS.note);
 
 export async function getStats() {
-  return (await repo.get(COLLECTION, DOC_ID)) ?? { ...DEFAULT_STATS };
+  if (statsUnsub) return { ...cachedStats };
+  return normalizeStats(await repo.get(COLLECTION, DOC_ID));
 }
 
-// Cola para serializar lecturas-escrituras y no perder sumas concurrentes.
-let queue = Promise.resolve();
+// Aplica delta de XP/monedas en memoria de inmediato y persiste en cola con rollback en error.
+export function applyRewardOptimistic({ xp = 0, coins = 0 }) {
+  const before = { ...cachedStats };
+  const nextXp = Math.max(0, before.xp + xp);
+  const nextCoins = Math.max(0, before.coins + coins);
+  const next = {
+    id: DOC_ID,
+    xp: nextXp,
+    level: levelFromXp(nextXp),
+    coins: nextCoins,
+  };
+  const leveledUp = next.level > before.level;
 
-// xp y coins pueden ser negativos (revertir); nunca bajan de 0 y el nivel se recalcula.
-export function addReward({ xp = 0, coins = 0 }) {
-  const run = queue.then(async () => {
-    const before = await getStats();
-    const nextXp = Math.max(0, before.xp + xp);
-    const after = await repo.save(COLLECTION, {
-      ...before,
-      id: DOC_ID,
-      xp: nextXp,
-      level: levelFromXp(nextXp),
-      coins: Math.max(0, before.coins + coins),
-    });
-    return { stats: after, leveledUp: after.level > before.level };
+  cachedStats = next;
+  emitStats();
+
+  pendingWrites++;
+  const persisted = queue.then(async () => {
+    try {
+      const remote = normalizeStats(await repo.get(COLLECTION, DOC_ID));
+      const targetXp = Math.max(0, remote.xp + xp);
+      const targetCoins = Math.max(0, remote.coins + coins);
+      const saved = await repo.save(COLLECTION, {
+        ...remote,
+        id: DOC_ID,
+        xp: targetXp,
+        level: levelFromXp(targetXp),
+        coins: targetCoins,
+      });
+      return normalizeStats(saved);
+    } catch (err) {
+      console.error('[progression] error al guardar stats, revirtiendo:', err);
+      const rolledXp = Math.max(0, cachedStats.xp - xp);
+      const rolledCoins = Math.max(0, cachedStats.coins - coins);
+      cachedStats = {
+        id: DOC_ID,
+        xp: rolledXp,
+        level: levelFromXp(rolledXp),
+        coins: rolledCoins,
+      };
+      emitStats();
+      throw err;
+    } finally {
+      pendingWrites = Math.max(0, pendingWrites - 1);
+    }
   });
-  queue = run.catch(() => {});
-  return run;
+  queue = persisted.catch(() => {});
+
+  return { stats: next, leveledUp, persisted };
+}
+
+// Mantiene compatibilidad async directa.
+export async function addReward({ xp = 0, coins = 0 }) {
+  const { leveledUp, persisted } = applyRewardOptimistic({ xp, coins });
+  const stats = await persisted;
+  return { stats, leveledUp };
 }
 
 export function subscribeStats(fn) {
-  return repo.subscribe(COLLECTION, (docs) => {
-    fn(docs.find((d) => d.id === DOC_ID) ?? { ...DEFAULT_STATS });
-  });
+  startStatsStore();
+  statsListeners.add(fn);
+  fn({ ...cachedStats });
+  return () => {
+    statsListeners.delete(fn);
+  };
 }
 
 // Calcula el monto exacto a revertir de un todo que ya otorgó recompensa.

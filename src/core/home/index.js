@@ -1,5 +1,5 @@
 import './home.css';
-import { getCurrentWeekDays, todayYmd } from '../dateUtils.js';
+import { getRollingWeekDays, todayYmd } from '../dateUtils.js';
 import { computeStreak, subscribeStats, XP_PER_LEVEL } from '../progression.js';
 import { subscribeTodos, getTodos, isTodosLoaded } from '../todosStore.js';
 import { createTodoList } from '../../ui/todoList.js';
@@ -48,9 +48,9 @@ export default {
         </div>
         <div class="xp-bar"><div class="xp-fill" data-role="fill"></div></div>
       </section>
-      <section class="home-calendar" aria-label="Semana actual">
+      <section class="home-calendar" aria-label="Próximos 7 días">
         <div class="home-section-head">
-          <h2>Semana</h2>
+          <h2>Próximos 7 días</h2>
           <span class="text-muted" data-role="week-hint">Toca un día</span>
         </div>
         <div class="home-calendar-strip" data-role="calendar"></div>
@@ -60,17 +60,12 @@ export default {
           <h2>Hoy</h2>
         </div>
         <div data-role="list"></div>
-      </section>
-      <section class="card home-themes">
-        <span class="text-muted">Tema</span>
-        <div class="home-theme-chips" data-role="themes"></div>
       </section>`;
 
     const q = (r) => container.querySelector(`[data-role="${r}"]`);
     const bubble = q('bubble');
     const monitoBtn = q('monito');
     const calendarEl = q('calendar');
-    const themesEl = q('themes');
 
     // --- Monito ---
     function speak(text) {
@@ -100,6 +95,7 @@ export default {
         getTodos,
         isLoaded: isTodosLoaded,
         repo,
+        theme,
       });
     };
     const onMonitoEnd = () => monitoBtn.classList.remove('bounce');
@@ -107,30 +103,12 @@ export default {
     monitoBtn.addEventListener('animationend', onMonitoEnd);
     speak(monito.greeting());
 
-    // --- Temas ---
-    const themeButtons = theme.list().map((name) => {
-      const b = el('button', 'btn btn-chip', name);
-      b.type = 'button';
-      b.dataset.theme = name;
-      themesEl.append(b);
-      return b;
-    });
-    const syncThemes = () =>
-      themeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === theme.get())));
-    const onThemeClick = (e) => {
-      const b = e.target.closest('[data-theme]');
-      if (b) theme.set(b.dataset.theme);
-    };
-    themesEl.addEventListener('click', onThemeClick);
-    document.addEventListener('themechange', syncThemes);
-    syncThemes();
-
     // --- Reacción del monito al completar ---
     const handleToggle = (_item, res) => {
       if (!res.undone) speak(monito.say('todoComplete'));
     };
 
-    // --- Tira semanal (7 días de la semana actual) ---
+    // --- Tira móvil de 7 días (Hoy .. Hoy + 6, sin días pasados) ---
     const onCalendarClick = (e) => {
       const btn = e.target.closest('[data-ymd]');
       if (!btn) return;
@@ -139,7 +117,7 @@ export default {
     calendarEl.addEventListener('click', onCalendarClick);
 
     function renderCalendar() {
-      const days = getCurrentWeekDays();
+      const days = getRollingWeekDays();
       const pendingByDay = new Map();
       const doneByDay = new Map();
       for (const t of todos) {
@@ -177,7 +155,7 @@ export default {
       );
     }
 
-    // --- Hoy: solo !done && dueDate !== null && dueDate <= hoy (notas jamás aparecen aquí) ---
+    // --- Hoy: solo !done && dueDate !== null && dueDate <= hoy (incluye atrasados, nunca notas) ---
     const list = createTodoList(q('list'), {
       hideDate: true,
       showNoteBadge: false,
@@ -207,10 +185,8 @@ export default {
       }),
       () => list.destroy(),
       () => petMenu.close(),
-      () => document.removeEventListener('themechange', syncThemes),
       () => monitoBtn.removeEventListener('click', onMonitoClick),
       () => monitoBtn.removeEventListener('animationend', onMonitoEnd),
-      () => themesEl.removeEventListener('click', onThemeClick),
       () => calendarEl.removeEventListener('click', onCalendarClick),
     ];
   },

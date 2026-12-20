@@ -1,5 +1,5 @@
 import './mind.css';
-import { endOfCurrentWeekYmd } from '../dateUtils.js';
+import { rollingWindowEndYmd } from '../dateUtils.js';
 import { subscribeTodos } from '../todosStore.js';
 import { createTodoList } from '../../ui/todoList.js';
 import { quickTodoModal } from '../../ui/quickTodoModal.js';
@@ -16,7 +16,7 @@ export default {
         <h1>Mind</h1>
         <button type="button" class="btn btn-primary btn-sm" data-role="add">+ Capturar</button>
       </div>
-      <p class="mind-sub text-muted">Notas rápidas sin fecha y pendientes después de esta semana.</p>
+      <p class="mind-sub text-muted">Notas rápidas sin fecha y pendientes después de los próximos 7 días.</p>
       <div data-role="list"></div>`;
 
     const addBtn = container.querySelector('[data-role="add"]');
@@ -30,15 +30,15 @@ export default {
         defaultDate: null,
         heading: 'Capturar en Mind',
         placeholder: 'Nota rápida o pendiente futuro...',
-        showNextWeekShortcut: true,
+        showLaterShortcut: true,
         opener: addBtn,
       });
     };
     addBtn.addEventListener('click', onAdd);
 
     function render(todos) {
-      const weekEnd = endOfCurrentWeekYmd();
-      const mindItems = todos.filter((t) => !t.done && (t.dueDate === null || t.dueDate > weekEnd));
+      const windowEnd = rollingWindowEndYmd();
+      const mindItems = todos.filter((t) => !t.done && (t.dueDate === null || t.dueDate > windowEnd));
       const notes = mindItems
         .filter((t) => t.dueDate === null)
         .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
