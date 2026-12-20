@@ -21,7 +21,13 @@ import { mountShell } from './shell/shell.js';
 import { mountLoginView } from './shell/loginView.js';
 import { monito } from './core/monito.js';
 import { startTodosStore, stopTodosStore } from './core/todosStore.js';
-import { initStatsStore, resetStatsToLevel1, stopStatsStore } from './core/progression.js';
+import { startMindStore, stopMindStore } from './core/mindStore.js';
+import {
+  initStatsStore,
+  isProfileHydrated,
+  resetStatsToLevel1,
+  stopStatsStore,
+} from './core/progression.js';
 import { quickTodoModal } from './ui/quickTodoModal.js';
 import { petMenu } from './ui/petMenu.js';
 import { petUnlockToast } from './ui/petUnlockToast.js';
@@ -43,11 +49,12 @@ function clearCurrentView() {
   petMenu.destroy();
   petUnlockToast.destroy();
   stopTodosStore();
+  stopMindStore();
   stopStatsStore();
 }
 
 // Helper global seguro para pruebas: reinicia únicamente al usuario activo a Nivel 1 (xp: 0)
-// y resetea el estado de desbloqueo/activación de módulos con unlockLevel (como 'store').
+// y resetea el estado de desbloqueo/activación de módulos con unlockLevel (como 'store' y 'rank').
 // No se ejecuta automáticamente al iniciar la app.
 window.lighterResetToLevel1 = async function lighterResetToLevel1() {
   if (!activeShell) {
@@ -78,6 +85,7 @@ window.lighterResetToLevel1 = async function lighterResetToLevel1() {
 async function mountAppForUser(baseUser, useFirebase) {
   const seq = ++bootSeq;
   stopTodosStore();
+  stopMindStore();
   stopStatsStore();
   setRepoSession({ uid: baseUser.uid, useFirebase });
   await ensureUserDefaults();
@@ -86,10 +94,15 @@ async function mountAppForUser(baseUser, useFirebase) {
   await initTheme();
   if (seq !== bootSeq) return;
 
-  const [initialStats, profile] = await Promise.all([
-    initStatsStore(),
-    ensureUserProfile({ email: baseUser.email, displayName: baseUser.displayName }),
-  ]);
+  // 1) Hidrata primero users/{uid} desde Firestore (priorizando servidor) y calcula rachas.
+  const profile = await ensureUserProfile({
+    email: baseUser.email,
+    displayName: baseUser.displayName,
+  });
+  if (seq !== bootSeq) return;
+
+  // 2) Hidrata XP/nivel/monedas desde ese documento real antes de evaluar módulos desbloqueables.
+  const initialStats = await initStatsStore(profile.hydratedResult);
   if (seq !== bootSeq) return;
 
   const userProfile = {
@@ -101,12 +114,21 @@ async function mountAppForUser(baseUser, useFirebase) {
     isAdmin: profile.isAdmin,
     allowedPacks: profile.allowedPacks,
     equippedPet: profile.equippedPet,
+    streakCurrent: profile.streakCurrent,
+    streakBest: profile.streakBest,
+    lastActiveDate: profile.lastActiveDate,
+    lastSeenAt: profile.lastSeenAt,
   };
 
   const { enabled: enabledModules, unlocked: unlockedModules } = await loadModulesPrefs(
     repo,
     baseUser.enabledModules ?? DEFAULT_ENABLED_MODULES,
-    { level: initialStats.level, user: userProfile },
+    {
+      level: initialStats.level,
+      user: userProfile,
+      profileDoc: profile.hydratedResult?.data ?? null,
+      hydrated: isProfileHydrated(),
+    },
   );
   if (seq !== bootSeq) return;
 
@@ -117,6 +139,7 @@ async function mountAppForUser(baseUser, useFirebase) {
   setCurrentUser(user);
 
   startTodosStore();
+  startMindStore();
 
   const ctx = { repo, user, theme, monito };
   const shell = await mountShell(root, ctx, { unlockedModules });

@@ -6,11 +6,13 @@ const ROOT = 'beta';
 
 const prefix = (uid, col) => `${ROOT}:users/${uid}/${col}/`;
 const key = (uid, col, id) => prefix(uid, col) + id;
-const profileKey = (uid) => `${ROOT}:users/${uid}`;
+const profilePrefix = `${ROOT}:users/`;
+const profileKey = (uid) => `${profilePrefix}${uid}`;
 const usernameKey = (handleLower) => `${ROOT}:usernames/${handleLower}`;
 const tellPrefix = `${ROOT}:tellLeo/`;
 const tellKey = (id) => `${tellPrefix}${id}`;
 const listeners = new Map(); // "uid/col" -> Set<fn>
+const profileListeners = new Map(); // uid -> Set<fn>
 const tellListeners = new Set();
 
 function read(k) {
@@ -32,6 +34,12 @@ async function notify(uid, col) {
   if (!set || !set.size) return;
   const docs = await localAdapter.list(uid, col);
   set.forEach((fn) => fn(docs));
+}
+
+function notifyProfile(uid, doc) {
+  const set = profileListeners.get(uid);
+  if (!set || !set.size) return;
+  set.forEach((fn) => fn(doc, { fromCache: false }));
 }
 
 function listTellDocs() {
@@ -121,6 +129,15 @@ export const localAdapter = {
     return read(profileKey(uid));
   },
 
+  async getProfileFromServer(uid) {
+    const doc = read(profileKey(uid));
+    return {
+      exists: Boolean(doc),
+      fromServer: true,
+      data: doc,
+    };
+  },
+
   async saveProfile(uid, data) {
     const now = Date.now();
     const prev = read(profileKey(uid)) ?? {};
@@ -132,10 +149,52 @@ export const localAdapter = {
       updatedAt: now,
     };
     localStorage.setItem(profileKey(uid), JSON.stringify(doc));
+    notifyProfile(uid, doc);
     return doc;
   },
 
+  subscribeProfile(uid, fn) {
+    if (!profileListeners.has(uid)) profileListeners.set(uid, new Set());
+    profileListeners.get(uid).add(fn);
+    Promise.resolve().then(() => {
+      if (profileListeners.get(uid)?.has(fn)) {
+        fn(read(profileKey(uid)), { fromCache: false });
+      }
+    });
+    return () => profileListeners.get(uid)?.delete(fn);
+  },
+
+  async applyProgressionDelta(uid, { xpDelta = 0, coinsDelta = 0, xpPerLevel = 100 }) {
+    const prev = read(profileKey(uid)) ?? {};
+    const curXp = Math.max(0, Number(prev?.xp) || 0);
+    const curCoins = Math.max(0, Number(prev?.coins) || 0);
+    const nextXp = Math.max(0, curXp + xpDelta);
+    const nextCoins = Math.max(0, curCoins + coinsDelta);
+    const nextLevel = Math.floor(nextXp / xpPerLevel) + 1;
+    await this.saveProfile(uid, { xp: nextXp, level: nextLevel, coins: nextCoins });
+    return { xp: nextXp, level: nextLevel, coins: nextCoins };
+  },
+
+  async listAllUsers() {
+    const out = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(profilePrefix)) {
+        const rest = k.slice(profilePrefix.length);
+        if (!rest.includes('/')) {
+          const doc = read(k);
+          if (doc) out.push({ ...doc, uid: doc.uid || rest });
+        }
+      }
+    }
+    return out;
+  },
+
   async get(uid, col, id) {
+    return read(key(uid, col, id));
+  },
+
+  async getFromServer(uid, col, id) {
     return read(key(uid, col, id));
   },
 

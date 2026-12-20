@@ -1,0 +1,198 @@
+/* Módulo admin Track: monitoreo de usuarios y rachas en dorado suave (--cat-admin).
+   Solo variables CSS de tema; sin backdrop-filter; animaciones solo transform/opacity. */
+.track-head-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.track-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.track-admin-pill,
+.track-badge-admin {
+  padding: 2px 9px;
+  border: 1px solid var(--cat-admin);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--cat-admin);
+  letter-spacing: 0.02em;
+}
+
+.track-refresh-btn {
+  border-color: var(--cat-admin);
+  color: var(--cat-admin);
+  background: transparent;
+}
+
+.track-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.track-stat {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.track-stat-value {
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.track-stat-label {
+  font-size: 0.75rem;
+}
+
+.track-error {
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+  color: var(--danger);
+}
+
+.track-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.track-empty {
+  padding: 24px 0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.track-card {
+  display: grid;
+  gap: 12px;
+}
+
+.track-card.is-today {
+  border-color: var(--cat-admin);
+}
+
+.track-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.track-ident {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.track-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.track-username {
+  font-size: 0.98rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.track-email {
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track-today-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid var(--cat-admin);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--cat-admin);
+  white-space: nowrap;
+}
+
+.track-today-pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cat-admin);
+}
+
+.track-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.track-metric {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.track-metric-label {
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-metric-val {
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.track-coins-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.track-coin-icon {
+  flex: none;
+  display: block;
+}
+
+.track-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  font-size: 0.78rem;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 480px) {
+  .track-metrics {
+    grid-template-columns: 1fr;
+  }
+}

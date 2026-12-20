@@ -231,6 +231,8 @@ function showSummaryView(result) {
     unscheduled: 0,
     completed: 0,
     total: 0,
+    streakCurrent: 0,
+    streakBest: 0,
   };
   backBtn.hidden = false;
   syncThemeButton();
@@ -243,20 +245,31 @@ function showSummaryView(result) {
   accountWrap.hidden = true;
   summaryWrap.hidden = false;
 
+  const user = accountHooks.getUser?.() ?? {};
+  const streakCurrent = Math.max(0, Math.floor(Number(d.streakCurrent ?? user.streakCurrent) || 0));
+  const streakBest = Math.max(
+    streakCurrent,
+    Math.floor(Number(d.streakBest ?? user.streakBest) || 0),
+  );
+
   const stats = [
-    { label: 'Vencidos', value: d.overdue, alert: d.overdue > 0 },
-    { label: 'Hoy', value: d.today, alert: false },
-    { label: 'Sin fecha', value: d.unscheduled, alert: false },
-    { label: 'Próximos', value: d.upcoming, alert: false },
-    { label: 'Hechos', value: d.completed, alert: false },
-    { label: 'Total', value: d.total, alert: false },
+    { label: 'Vencidos', value: String(d.overdue), alert: d.overdue > 0 },
+    { label: 'Hoy', value: String(d.today), alert: false },
+    { label: 'Sin fecha', value: String(d.unscheduled), alert: false },
+    { label: 'Próximos', value: String(d.upcoming), alert: false },
+    { label: 'Hechos', value: String(d.completed), alert: false },
+    {
+      label: streakBest > streakCurrent ? `Racha · Máx ${streakBest}d` : 'Racha',
+      value: `🔥 ${streakCurrent}d`,
+      alert: false,
+    },
   ];
 
   summaryGrid.replaceChildren(
     ...stats.map((s) => {
       const box = el('div', `pet-stat${s.alert ? ' is-alert' : ''}`);
       box.append(
-        el('span', 'pet-stat-value', String(s.value)),
+        el('span', 'pet-stat-value', s.value),
         el('span', 'pet-stat-label', s.label),
       );
       return box;
@@ -667,7 +680,7 @@ function open({ trigger = null, getTodos, isLoaded, repo, theme = null } = {}) {
   if (triggerEl && triggerEl !== trigger) syncTriggerExpanded(false);
   triggerEl = trigger;
   themeController = theme;
-  actionContext = { getTodos, isLoaded, repo };
+  actionContext = { getTodos, isLoaded, repo, getUser: () => accountHooks.getUser?.() };
 
   clearTimers();
   showInlineStatus('');

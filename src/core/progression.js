@@ -1,13 +1,14 @@
 // Progresión: XP, nivel y monedas con actualización optimista.
-// Solo usa repo.js (colección "stats", documento "main").
+// Fuente única de verdad: documento users/{uid} en Firestore (vía repo.js).
+// Incluye bandera profileHydrated para impedir escrituras de defaults antes de hidratar Firestore.
 import { repo } from '../data/repo.js';
 import { toLocalYmd } from './dateUtils.js';
 
-const COLLECTION = 'stats';
-const DOC_ID = 'main';
+const LEGACY_COLLECTION = 'stats';
+const LEGACY_DOC_ID = 'main';
 export const XP_PER_LEVEL = 100;
 
-// Recompensa por tipo de ítem en "todos" (con fecha vs nota rápida).
+// Recompensa por tipo de ítem (con fecha vs nota/entrada rápida).
 export const REWARDS = {
   dated: { xp: 25, coins: 12 },
   note: { xp: 10, coins: 5 },
@@ -15,23 +16,36 @@ export const REWARDS = {
 
 export const levelFromXp = (xp) => Math.floor(xp / XP_PER_LEVEL) + 1;
 
-const DEFAULT_STATS = { id: DOC_ID, xp: 0, level: 1, coins: 0 };
+const DEFAULT_STATS = { xp: 0, level: 1, coins: 0 };
 
 let cachedStats = { ...DEFAULT_STATS };
-let statsUnsub = null;
+let profileHydrated = false;
+let profileUnsub = null;
 const statsListeners = new Set();
 let pendingWrites = 0;
 
 // Cola para serializar escrituras en Firestore y no perder sumas concurrentes.
 let queue = Promise.resolve();
 
+export function isProfileHydrated() {
+  return profileHydrated;
+}
+
+function hasProgressionFields(doc) {
+  return (
+    doc != null &&
+    (typeof doc.xp === 'number' || typeof doc.level === 'number' || typeof doc.coins === 'number')
+  );
+}
+
 function normalizeStats(doc) {
-  const xp = Math.max(0, Number(doc?.xp) || 0);
-  const coins = Math.max(0, Number(doc?.coins) || 0);
+  const xp = Math.max(0, Math.floor(Number(doc?.xp) || 0));
+  const coins = Math.max(0, Math.floor(Number(doc?.coins) || 0));
+  const computedLevel = levelFromXp(xp);
+  const storedLevel = Math.max(1, Math.floor(Number(doc?.level) || 1));
   return {
-    id: DOC_ID,
     xp,
-    level: levelFromXp(xp),
+    level: Math.max(computedLevel, xp === 0 ? storedLevel : computedLevel),
     coins,
   };
 }
@@ -42,31 +56,78 @@ function emitStats() {
 }
 
 export function startStatsStore() {
-  if (statsUnsub) return;
-  statsUnsub = repo.subscribe(COLLECTION, (docs) => {
+  if (profileUnsub) return;
+  profileUnsub = repo.subscribeProfile((profileDoc, meta = {}) => {
     if (pendingWrites > 0) return;
-    cachedStats = normalizeStats(docs.find((d) => d.id === DOC_ID));
-    emitStats();
+    if (!profileDoc) {
+      // Nunca pisar con defaults si viene de una caché vacía o incompleta.
+      if (!meta.fromCache) profileHydrated = true;
+      return;
+    }
+    if (!meta.fromCache) profileHydrated = true;
+    if (!hasProgressionFields(profileDoc)) return;
+    const next = normalizeStats(profileDoc);
+    if (
+      next.xp !== cachedStats.xp ||
+      next.level !== cachedStats.level ||
+      next.coins !== cachedStats.coins
+    ) {
+      cachedStats = next;
+      emitStats();
+    }
   });
 }
 
-export async function initStatsStore() {
+// Hidrata la progresión desde users/{uid} (y migra una única vez desde stats/main si existía).
+// Jamás escribe { xp: 0, level: 1, coins: 0 } en Firestore si no hay datos previos.
+export async function initStatsStore(hydratedResult = null) {
+  profileHydrated = false;
   try {
-    const doc = await repo.get(COLLECTION, DOC_ID);
-    cachedStats = normalizeStats(doc);
+    const res = hydratedResult ?? (await repo.getProfileFromServer());
+    const profileDoc = res?.data ?? null;
+    const fromServer = Boolean(res?.fromServer);
+
+    if (hasProgressionFields(profileDoc)) {
+      cachedStats = normalizeStats(profileDoc);
+      profileHydrated = true;
+    } else {
+      // Migración única y segura desde el documento legado users/{uid}/stats/main.
+      const legacy = await repo.getFromServer(LEGACY_COLLECTION, LEGACY_DOC_ID).catch(() => null);
+      if (legacy && (Number(legacy.xp) > 0 || Number(legacy.coins) > 0)) {
+        const migrated = normalizeStats(legacy);
+        cachedStats = migrated;
+        profileHydrated = true;
+        await repo
+          .saveProfile({
+            xp: migrated.xp,
+            level: migrated.level,
+            coins: migrated.coins,
+          })
+          .catch((err) => {
+            console.error('[progression] error al migrar stats a users/{uid}:', err);
+          });
+      } else {
+        cachedStats = { ...DEFAULT_STATS };
+        // Solo marcamos hidratado si confirmamos lectura real del servidor o perfil existente.
+        profileHydrated = fromServer || Boolean(profileDoc);
+      }
+    }
   } catch (err) {
-    console.error('[progression] error al cargar stats iniciales:', err);
+    console.error('[progression] error al hidratar progresión:', err);
     cachedStats = { ...DEFAULT_STATS };
+    profileHydrated = false;
   }
+
   startStatsStore();
   emitStats();
   return { ...cachedStats };
 }
 
 export function stopStatsStore() {
-  statsUnsub?.();
-  statsUnsub = null;
+  profileUnsub?.();
+  profileUnsub = null;
   cachedStats = { ...DEFAULT_STATS };
+  profileHydrated = false;
   pendingWrites = 0;
   emitStats();
 }
@@ -78,21 +139,26 @@ export function getCachedStats() {
 export const rewardForTodo = (item) => (item?.dueDate ? REWARDS.dated : REWARDS.note);
 
 export async function getStats() {
-  if (statsUnsub) return { ...cachedStats };
-  return normalizeStats(await repo.get(COLLECTION, DOC_ID));
+  if (profileUnsub && profileHydrated) return { ...cachedStats };
+  const res = await repo.getProfileFromServer();
+  return hasProgressionFields(res?.data) ? normalizeStats(res.data) : { ...cachedStats };
 }
 
-// Reinicia únicamente al usuario activo a Nivel 1 (xp: 0, coins: 0) y persiste en Firestore/local.
+// Reinicia únicamente al usuario activo a Nivel 1 (xp: 0, coins: 0) para pruebas manuales.
 export async function resetStatsToLevel1() {
   const next = { ...DEFAULT_STATS };
   cachedStats = next;
+  profileHydrated = true;
   emitStats();
 
   pendingWrites++;
   const persisted = queue.then(async () => {
     try {
-      const saved = await repo.save(COLLECTION, { ...DEFAULT_STATS });
-      cachedStats = normalizeStats(saved);
+      await repo.saveProfile({ xp: 0, level: 1, coins: 0 });
+      await repo
+        .save(LEGACY_COLLECTION, { id: LEGACY_DOC_ID, xp: 0, level: 1, coins: 0 })
+        .catch(() => {});
+      cachedStats = { ...DEFAULT_STATS };
       emitStats();
       return { ...cachedStats };
     } finally {
@@ -103,13 +169,12 @@ export async function resetStatsToLevel1() {
   return persisted;
 }
 
-// Aplica delta de XP/monedas en memoria de inmediato y persiste en cola con rollback en error.
+// Aplica delta de XP/monedas en memoria al instante y persiste con transacción atómica en users/{uid}.
 export function applyRewardOptimistic({ xp = 0, coins = 0 }) {
   const before = { ...cachedStats };
   const nextXp = Math.max(0, before.xp + xp);
   const nextCoins = Math.max(0, before.coins + coins);
   const next = {
-    id: DOC_ID,
     xp: nextXp,
     level: levelFromXp(nextXp),
     coins: nextCoins,
@@ -122,23 +187,21 @@ export function applyRewardOptimistic({ xp = 0, coins = 0 }) {
   pendingWrites++;
   const persisted = queue.then(async () => {
     try {
-      const remote = normalizeStats(await repo.get(COLLECTION, DOC_ID));
-      const targetXp = Math.max(0, remote.xp + xp);
-      const targetCoins = Math.max(0, remote.coins + coins);
-      const saved = await repo.save(COLLECTION, {
-        ...remote,
-        id: DOC_ID,
-        xp: targetXp,
-        level: levelFromXp(targetXp),
-        coins: targetCoins,
+      const saved = await repo.applyProgressionDelta({
+        xpDelta: xp,
+        coinsDelta: coins,
+        xpPerLevel: XP_PER_LEVEL,
       });
-      return normalizeStats(saved);
+      const synced = normalizeStats(saved);
+      cachedStats = synced;
+      profileHydrated = true;
+      emitStats();
+      return synced;
     } catch (err) {
       console.error('[progression] error al guardar stats, revirtiendo:', err);
       const rolledXp = Math.max(0, cachedStats.xp - xp);
       const rolledCoins = Math.max(0, cachedStats.coins - coins);
       cachedStats = {
-        id: DOC_ID,
         xp: rolledXp,
         level: levelFromXp(rolledXp),
         coins: rolledCoins,
@@ -170,7 +233,7 @@ export function subscribeStats(fn) {
   };
 }
 
-// Calcula el monto exacto a revertir de un todo que ya otorgó recompensa.
+// Calcula el monto exacto a revertir de un ítem que ya otorgó recompensa.
 export function awardedAmountOf(item) {
   if (!item?.xpAwarded) return { xp: 0, coins: 0 };
   const base = rewardForTodo(item);

@@ -13,6 +13,7 @@ import { auth, isFirebaseConfigured } from '../data/firebase.js';
 import { repo } from '../data/repo.js';
 import { getCurrentUser, setCurrentUser } from './user.js';
 import { DEFAULT_PET_ID } from './petCatalog.js';
+import { computeDailyStreak } from './streaks.js';
 
 export const isAuthEnabled = isFirebaseConfigured && Boolean(auth);
 export const ADMIN_EMAILS = ['leoprzdelacrz@gmail.com'];
@@ -106,51 +107,71 @@ export async function logout() {
   await signOut(auth);
 }
 
-// Lee o inicializa users/{uid}, asignando username único provisional en el primer acceso y sincronizando rol.
+// Hidrata users/{uid} desde Firestore (priorizando servidor), sincroniza username/rol/rachas
+// con merge parcial y JAMÁS pisa level, xp, coins ni unlockedModules.
 export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
   const role = resolveRole(email);
   const isAdmin = role === 'admin';
-  const existing = await repo.getProfile().catch(() => null);
+  const hydrated = await repo.getProfileFromServer().catch(() => ({
+    exists: false,
+    fromServer: false,
+    data: null,
+  }));
+  const existing = hydrated?.data ?? null;
+  const isHydrated = Boolean(hydrated?.fromServer || existing);
   const allowedPacks = Array.isArray(existing?.allowedPacks) ? existing.allowedPacks : [];
   const equippedPet =
     typeof existing?.equippedPet === 'string' && existing.equippedPet.trim()
       ? existing.equippedPet.trim()
       : DEFAULT_PET_ID;
 
-  if (!existing?.username) {
+  let username = existing?.username ? String(existing.username).trim() : '';
+  let usernameLower = username
+    ? String(existing?.usernameLower || username).toLowerCase()
+    : '';
+
+  if (!username) {
     const base = sanitizeUsernameBase(displayName || email || 'usuario');
     const claimed = await repo.claimInitialUsername({ email, base, role });
-    if (isAuthEnabled && auth?.currentUser && auth.currentUser.displayName !== claimed.username) {
-      updateProfile(auth.currentUser, { displayName: claimed.username }).catch((err) => {
+    username = claimed.username;
+    usernameLower = claimed.usernameLower;
+    if (isAuthEnabled && auth?.currentUser && auth.currentUser.displayName !== username) {
+      updateProfile(auth.currentUser, { displayName: username }).catch((err) => {
         console.error('[auth] error al sincronizar displayName inicial:', err);
       });
     }
-    return {
-      username: claimed.username,
-      usernameLower: claimed.usernameLower,
-      displayName: claimed.username,
-      role,
-      isAdmin,
-      allowedPacks,
-      equippedPet,
-    };
   }
 
-  const username = String(existing.username).trim();
-  const usernameLower = String(existing.usernameLower || username).toLowerCase();
+  // Solo sincroniza campos de perfil/rol y rachas después de hidratar el documento real.
+  const patch = {};
+  if (existing) {
+    if (existing.role !== role) patch.role = role;
+    if (existing.usernameLower !== usernameLower) patch.usernameLower = usernameLower;
+    if (email && existing.email !== email) patch.email = email;
+  }
 
-  if (existing.role !== role || existing.usernameLower !== usernameLower || (email && existing.email !== email)) {
-    await repo
-      .saveProfile({
-        username,
-        usernameLower,
-        displayName: username,
-        email: email || existing.email || '',
-        role,
-      })
-      .catch((err) => {
-        console.error('[auth] error al sincronizar rol/perfil:', err);
-      });
+  let streak = {
+    streakCurrent: Math.max(0, Math.floor(Number(existing?.streakCurrent) || 0)),
+    streakBest: Math.max(0, Math.floor(Number(existing?.streakBest) || 0)),
+    lastActiveDate: existing?.lastActiveDate ?? null,
+    lastSeenAt: typeof existing?.lastSeenAt === 'number' ? existing.lastSeenAt : 0,
+    changed: false,
+  };
+
+  if (isHydrated) {
+    streak = computeDailyStreak(existing ?? {}, new Date());
+    if (streak.changed) {
+      patch.streakCurrent = streak.streakCurrent;
+      patch.streakBest = streak.streakBest;
+      patch.lastActiveDate = streak.lastActiveDate;
+      patch.lastSeenAt = streak.lastSeenAt;
+    }
+  }
+
+  if (Object.keys(patch).length > 0) {
+    await repo.saveProfile(patch).catch((err) => {
+      console.error('[auth] error al sincronizar perfil/rachas:', err);
+    });
   }
 
   return {
@@ -161,6 +182,11 @@ export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
     isAdmin,
     allowedPacks,
     equippedPet,
+    streakCurrent: streak.streakCurrent,
+    streakBest: streak.streakBest,
+    lastActiveDate: streak.lastActiveDate,
+    lastSeenAt: streak.lastSeenAt,
+    hydratedResult: hydrated,
   };
 }
 

@@ -81,6 +81,10 @@ export const PET_ACTIONS = [
         }
       }
 
+      const user = typeof context.getUser === 'function' ? context.getUser() : null;
+      const streakCurrent = Math.max(0, Math.floor(Number(user?.streakCurrent) || 0));
+      const streakBest = Math.max(streakCurrent, Math.floor(Number(user?.streakBest) || 0));
+
       const data = {
         overdue,
         today: todayCount,
@@ -88,6 +92,8 @@ export const PET_ACTIONS = [
         unscheduled,
         completed,
         total: todos.length,
+        streakCurrent,
+        streakBest,
       };
       return {
         ok: true,
