@@ -9,8 +9,12 @@ import {
   getDoc,
   getDocs,
   onSnapshot,
+  orderBy,
+  query,
   runTransaction,
   setDoc,
+  updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from './firebase.js';
 
@@ -35,6 +39,14 @@ function userRef(uid) {
 
 function usernameRef(handleLower) {
   return doc(assertDb(), 'usernames', handleLower);
+}
+
+function tellColRef() {
+  return collection(assertDb(), 'tellLeo');
+}
+
+function tellDocRef(id) {
+  return doc(assertDb(), 'tellLeo', id);
 }
 
 // Firestore rechaza campos con valor undefined.
@@ -191,6 +203,20 @@ export const firebaseAdapter = {
     await deleteDoc(docRef(uid, col, id));
   },
 
+  async removeMany(uid, col, ids) {
+    const list = Array.isArray(ids) ? ids.filter(Boolean) : [];
+    if (!list.length) return;
+    const database = assertDb();
+    const CHUNK = 450;
+    for (let i = 0; i < list.length; i += CHUNK) {
+      const batch = writeBatch(database);
+      for (const id of list.slice(i, i + CHUNK)) {
+        batch.delete(docRef(uid, col, id));
+      }
+      await batch.commit();
+    }
+  },
+
   // Devuelve la función unsubscribe de onSnapshot para limpiar en unmount().
   subscribe(uid, col, fn) {
     return onSnapshot(
@@ -200,6 +226,52 @@ export const firebaseAdapter = {
       },
       (err) => {
         console.error(`[firebaseAdapter] error en subscribe(${col}):`, err);
+      },
+    );
+  },
+
+  // Buzón global "Tell Leo" (colección raíz tellLeo/{msgId}).
+  async createTellMessage(data) {
+    const now = Date.now();
+    const ref = doc(tellColRef());
+    const payload = stripUndefined({
+      message: data.message,
+      tag: data.tag,
+      uid: data.uid,
+      username: data.username,
+      email: data.email,
+      activeModule: data.activeModule,
+      read: Boolean(data.read),
+      createdAt: typeof data.createdAt === 'number' ? data.createdAt : now,
+      schemaVersion: SCHEMA_VERSION,
+    });
+    await setDoc(ref, payload);
+    return { ...payload, id: ref.id };
+  },
+
+  async updateTellMessage(id, patch) {
+    const payload = stripUndefined({
+      ...patch,
+      updatedAt: Date.now(),
+    });
+    await updateDoc(tellDocRef(id), payload);
+    return { id, ...payload };
+  },
+
+  async removeTellMessage(id) {
+    await deleteDoc(tellDocRef(id));
+  },
+
+  subscribeTellMessages(fn, onError) {
+    const q = query(tellColRef(), orderBy('createdAt', 'desc'));
+    return onSnapshot(
+      q,
+      (snap) => {
+        fn(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+      },
+      (err) => {
+        console.error('[firebaseAdapter] error en subscribeTellMessages:', err);
+        onError?.(err);
       },
     );
   },

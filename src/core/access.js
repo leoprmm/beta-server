@@ -8,6 +8,9 @@ export const PRIVATE_CATEGORIES = {
   leo: {
     allowedEmails: ['leoprzdelacrz@gmail.com', 'leonardoprzdelacrz@gmail.com'],
   },
+  admin: {
+    adminOnly: true,
+  },
 };
 
 export function canAccessCategory(userContext, categoryId) {
@@ -17,10 +20,13 @@ export function canAccessCategory(userContext, categoryId) {
   if (!rule) return true; // categorías públicas ('core', 'entretenimiento', etc.)
 
   if (!userContext) return false;
+  if (rule.adminOnly) return userContext.isAdmin === true;
   if (userContext.isAdmin === true) return true;
 
   const email = String(userContext.email ?? '').trim().toLowerCase();
-  if (email && rule.allowedEmails.includes(email)) return true;
+  if (email && Array.isArray(rule.allowedEmails) && rule.allowedEmails.includes(email)) {
+    return true;
+  }
 
   const packs = Array.isArray(userContext.allowedPacks) ? userContext.allowedPacks : [];
   return packs.some((p) => String(p).trim().toLowerCase() === key);

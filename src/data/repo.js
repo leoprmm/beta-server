@@ -86,8 +86,29 @@ export const repo = {
     return activeAdapter.remove(uidOf(), col, id);
   },
 
+  async removeMany(col, ids) {
+    return activeAdapter.removeMany(uidOf(), col, ids);
+  },
+
   // Devuelve una función para cancelar la suscripción (limpia onSnapshot o listener local).
   subscribe(col, fn) {
     return activeAdapter.subscribe(uidOf(), col, fn);
+  },
+
+  // Buzón "Tell Leo" (colección tellLeo).
+  async createTellMessage(data) {
+    return activeAdapter.createTellMessage(data);
+  },
+
+  async updateTellMessage(id, patch) {
+    return activeAdapter.updateTellMessage(id, patch);
+  },
+
+  async removeTellMessage(id) {
+    return activeAdapter.removeTellMessage(id);
+  },
+
+  subscribeTellMessages(fn, onError) {
+    return activeAdapter.subscribeTellMessages(fn, onError);
   },
 };

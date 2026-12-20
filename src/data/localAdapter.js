@@ -8,7 +8,10 @@ const prefix = (uid, col) => `${ROOT}:users/${uid}/${col}/`;
 const key = (uid, col, id) => prefix(uid, col) + id;
 const profileKey = (uid) => `${ROOT}:users/${uid}`;
 const usernameKey = (handleLower) => `${ROOT}:usernames/${handleLower}`;
+const tellPrefix = `${ROOT}:tellLeo/`;
+const tellKey = (id) => `${tellPrefix}${id}`;
 const listeners = new Map(); // "uid/col" -> Set<fn>
+const tellListeners = new Set();
 
 function read(k) {
   const raw = localStorage.getItem(k);
@@ -29,6 +32,24 @@ async function notify(uid, col) {
   if (!set || !set.size) return;
   const docs = await localAdapter.list(uid, col);
   set.forEach((fn) => fn(docs));
+}
+
+function listTellDocs() {
+  const out = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(tellPrefix)) {
+      const doc = read(k);
+      if (doc) out.push(doc);
+    }
+  }
+  return out.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+}
+
+function notifyTell() {
+  if (!tellListeners.size) return;
+  const docs = listTellDocs();
+  tellListeners.forEach((fn) => fn(docs));
 }
 
 function usernameTakenError() {
@@ -152,11 +173,68 @@ export const localAdapter = {
     await notify(uid, col);
   },
 
+  async removeMany(uid, col, ids) {
+    const list = Array.isArray(ids) ? ids.filter(Boolean) : [];
+    if (!list.length) return;
+    for (const id of list) {
+      localStorage.removeItem(key(uid, col, id));
+    }
+    await notify(uid, col);
+  },
+
   subscribe(uid, col, fn) {
     const k = `${uid}/${col}`;
     if (!listeners.has(k)) listeners.set(k, new Set());
     listeners.get(k).add(fn);
     this.list(uid, col).then(fn);
     return () => listeners.get(k)?.delete(fn);
+  },
+
+  async createTellMessage(data) {
+    const now = Date.now();
+    const id = newId();
+    const doc = {
+      id,
+      message: data.message,
+      tag: data.tag,
+      uid: data.uid,
+      username: data.username,
+      email: data.email,
+      activeModule: data.activeModule,
+      read: Boolean(data.read),
+      createdAt: typeof data.createdAt === 'number' ? data.createdAt : now,
+      schemaVersion: SCHEMA_VERSION,
+    };
+    localStorage.setItem(tellKey(id), JSON.stringify(doc));
+    notifyTell();
+    return doc;
+  },
+
+  async updateTellMessage(id, patch) {
+    const prev = read(tellKey(id));
+    if (!prev) return null;
+    const next = {
+      ...prev,
+      ...patch,
+      id,
+      schemaVersion: SCHEMA_VERSION,
+      updatedAt: Date.now(),
+    };
+    localStorage.setItem(tellKey(id), JSON.stringify(next));
+    notifyTell();
+    return next;
+  },
+
+  async removeTellMessage(id) {
+    localStorage.removeItem(tellKey(id));
+    notifyTell();
+  },
+
+  subscribeTellMessages(fn) {
+    tellListeners.add(fn);
+    Promise.resolve().then(() => {
+      if (tellListeners.has(fn)) fn(listTellDocs());
+    });
+    return () => tellListeners.delete(fn);
   },
 };

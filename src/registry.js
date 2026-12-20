@@ -1,7 +1,7 @@
 // Registro de módulos con carga diferida (import dinámico) y metadatos declarativos.
 // Cada módulo exporta { id, meta, mount(container, ctx), unmount() }.
 // Metadatos soportados por entrada:
-// - category: 'core' | 'entretenimiento' | 'leo'
+// - category: 'core' | 'entretenimiento' | 'leo' | 'admin'
 // - pack?: string (opcional, ej. 'ibel' para agrupar módulos a medida sin hardcodear en UI)
 // - unlockLevel?: number (nivel mínimo requerido para desbloquear/activar)
 // - defaultEnabled: boolean (true solo para home, mind, todo)
@@ -10,6 +10,7 @@ export const MODULE_CATEGORIES = [
   { id: 'core', label: 'Core' },
   { id: 'entretenimiento', label: 'Entretenimiento' },
   { id: 'leo', label: 'LEO' },
+  { id: 'admin', label: 'Admin' },
 ];
 
 const builtInModules = {
@@ -37,11 +38,17 @@ const builtInModules = {
   rank: {
     loader: () => import('./modules/rank/index.js'),
     category: 'entretenimiento',
+    unlockLevel: 3,
     defaultEnabled: false,
   },
   stonks: {
     loader: () => import('./modules/stonks/index.js'),
     category: 'leo',
+    defaultEnabled: false,
+  },
+  tell: {
+    loader: () => import('./modules/tell/index.js'),
+    category: 'admin',
     defaultEnabled: false,
   },
 };

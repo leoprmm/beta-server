@@ -24,6 +24,8 @@
   --cat-entretenimiento-on: #190d12;
   --cat-leo: #93b5ff;
   --cat-leo-on: #0c1424;
+  --cat-admin: #e5c77b;
+  --cat-admin-on: #1a1406;
   --radius: 12px;
   --shadow: none;
   --font: var(--font-base);
@@ -52,6 +54,8 @@
   --cat-entretenimiento-on: #ffffff;
   --cat-leo: #4f7ae8;
   --cat-leo-on: #ffffff;
+  --cat-admin: #b08826;
+  --cat-admin-on: #ffffff;
   --radius: 12px;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.05);
   --font: var(--font-base);

@@ -79,15 +79,6 @@
   text-overflow: ellipsis;
 }
 
-.pet-menu-greeting {
-  font-size: 0.875rem;
-  line-height: 1.35;
-  padding: 10px 12px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
 .pet-theme-toggle {
   min-width: 36px;
   min-height: 36px;
@@ -223,8 +214,9 @@
   background: var(--bg);
 }
 
-/* Sub-vistas inline (Resumen rápido y Mi cuenta) */
+/* Sub-vistas inline (Resumen rápido, Tell Leo y Mi cuenta) */
 .pet-summary,
+.pet-tell,
 .pet-account {
   display: grid;
   gap: 12px;
@@ -276,10 +268,62 @@
   font-size: 0.8125rem;
 }
 
-/* Mi cuenta / Perfil inline */
+/* Tell Leo inline */
+.pet-tell-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pet-tell-chip {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 0.8125rem;
+}
+
+.pet-tell-form {
+  display: grid;
+  gap: 8px;
+}
+
+.pet-tell-form textarea {
+  width: 100%;
+  min-height: 104px;
+  resize: vertical;
+  padding: 10px 12px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.pet-tell-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pet-tell-count {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mi cuenta / Perfil inline (solo lectura + secciones plegables) */
+.pet-account-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
 .pet-account-field {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   font-size: 0.8125rem;
 }
 
@@ -293,23 +337,24 @@
 .pet-admin-badge {
   flex: none;
   padding: 2px 8px;
-  border: 1px solid var(--xp);
+  border: 1px solid var(--cat-admin);
   border-radius: 999px;
   font-size: 0.7rem;
   font-weight: 700;
-  color: var(--xp);
+  color: var(--cat-admin);
   letter-spacing: 0.02em;
 }
 
-.pet-account-hint {
-  font-size: 0.75rem;
+.pet-account-value {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pet-account-email {
-  padding: 10px 12px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
   font-size: 0.875rem;
   color: var(--muted);
   overflow: hidden;
@@ -317,7 +362,12 @@
   white-space: nowrap;
 }
 
-.pet-account-form {
+.pet-account-hint {
+  font-size: 0.75rem;
+}
+
+.pet-account-form,
+.pet-password-form {
   display: grid;
   gap: 8px;
 }
@@ -327,13 +377,48 @@
   gap: 8px;
 }
 
-.pet-account-form input {
-  min-height: 44px;
+.pet-collapsible {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: 10px 12px;
+}
+
+.pet-collapsible > summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pet-collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pet-collapsible > summary::after {
+  content: '▾';
+  color: var(--muted);
+}
+
+.pet-collapsible[open] > summary::after {
+  content: '▴';
+}
+
+.pet-collapsible-body {
+  margin-top: 10px;
+}
+
+.pet-collapsible input {
+  min-height: 42px;
   width: 100%;
   min-width: 0;
   flex: 1;
   padding: 0 12px;
-  background: var(--bg);
+  background: var(--surface);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -352,53 +437,6 @@
 .pet-account-feedback.is-ok {
   color: var(--xp);
   font-weight: 600;
-}
-
-.pet-password-box {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  padding: 10px 12px;
-}
-
-.pet-password-box > summary {
-  cursor: pointer;
-  font-size: 0.875rem;
-  font-weight: 600;
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.pet-password-box > summary::-webkit-details-marker {
-  display: none;
-}
-
-.pet-password-box > summary::after {
-  content: '▾';
-  color: var(--muted);
-}
-
-.pet-password-box[open] > summary::after {
-  content: '▴';
-}
-
-.pet-password-form {
-  display: grid;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.pet-password-form input {
-  min-height: 42px;
-  width: 100%;
-  padding: 0 12px;
-  background: var(--surface);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 0.9375rem;
 }
 
 .pet-menu [hidden] {
@@ -443,6 +481,7 @@
   }
 
   .pet-summary,
+  .pet-tell,
   .pet-account {
     animation: none;
   }
