@@ -1,8 +1,9 @@
-// Store central de "todos" (fuente única de verdad).
-// Mantiene UN único listener de repo.subscribe('todos') en memoria para cambio instantáneo de vistas.
+// Store central de "todos" (fuente única de verdad) con Optimistic UI.
+// Mantiene UN único listener de repo.subscribe('todos') en memoria, aplica cambios al instante
+// y revierte limpiamente si la escritura en Firestore/local falla.
 import { repo } from '../data/repo.js';
 import { normalizeDueDate } from './dateUtils.js';
-import { addReward, awardedAmountOf, rewardForTodo } from './progression.js';
+import { applyRewardOptimistic, awardedAmountOf, rewardForTodo } from './progression.js';
 
 const COLLECTION = 'todos';
 
@@ -10,7 +11,18 @@ let items = [];
 let loaded = false;
 let repoUnsub = null;
 const listeners = new Set();
-const busyIds = new Set();
+
+// Seguimiento por id para evitar que un snapshot intermedio pise una escritura optimista en curso
+// y para serializar operaciones sucesivas sobre el mismo ítem.
+const pendingCounts = new Map();
+const idQueues = new Map();
+
+function newTodoId() {
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    `t-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  );
+}
 
 export function normalizeTodo(doc) {
   const done = Boolean(doc.done);
@@ -33,10 +45,67 @@ function emit() {
   listeners.forEach((fn) => fn(snapshot));
 }
 
+function incPending(id) {
+  pendingCounts.set(id, (pendingCounts.get(id) ?? 0) + 1);
+}
+
+function decPending(id) {
+  const next = (pendingCounts.get(id) ?? 1) - 1;
+  if (next <= 0) pendingCounts.delete(id);
+  else pendingCounts.set(id, next);
+}
+
+function enqueueForId(id, task) {
+  const prev = idQueues.get(id) ?? Promise.resolve();
+  incPending(id);
+  const next = prev
+    .catch(() => {})
+    .then(task)
+    .finally(() => {
+      decPending(id);
+      if (idQueues.get(id) === next) idQueues.delete(id);
+    });
+  idQueues.set(id, next);
+  return next;
+}
+
+// Combina el snapshot remoto preservando ítems con escrituras locales aún pendientes.
+function mergeSnapshot(remoteDocs) {
+  const remote = remoteDocs.map(normalizeTodo);
+  if (pendingCounts.size === 0) {
+    items = remote;
+    return;
+  }
+  const localById = new Map(items.map((t) => [t.id, t]));
+  const merged = [];
+  const seen = new Set();
+
+  for (const doc of remote) {
+    seen.add(doc.id);
+    if (pendingCounts.has(doc.id)) {
+      const local = localById.get(doc.id);
+      if (local) merged.push(local);
+      // Si no está en localById significa que hay un delete pendiente; no lo reinsertamos.
+    } else {
+      merged.push(doc);
+    }
+  }
+
+  // Conserva ítems creados optimísticamente que aún no llegan en el snapshot.
+  for (const id of pendingCounts.keys()) {
+    if (!seen.has(id)) {
+      const local = localById.get(id);
+      if (local) merged.push(local);
+    }
+  }
+
+  items = merged;
+}
+
 export function startTodosStore() {
   if (repoUnsub) return;
   repoUnsub = repo.subscribe(COLLECTION, (docs) => {
-    items = docs.map(normalizeTodo);
+    mergeSnapshot(docs);
     loaded = true;
     emit();
   });
@@ -47,7 +116,8 @@ export function stopTodosStore() {
   repoUnsub = null;
   items = [];
   loaded = false;
-  busyIds.clear();
+  pendingCounts.clear();
+  idQueues.clear();
   emit();
 }
 
@@ -72,10 +142,13 @@ export function subscribeTodos(fn) {
   };
 }
 
+// Crea un todo en memoria al instante y persiste en segundo plano con rollback en error.
 export async function createTodo({ title, dueDate = null }) {
   const cleanTitle = String(title ?? '').trim();
   if (!cleanTitle) return null;
-  return repo.save(COLLECTION, {
+
+  const nextItem = normalizeTodo({
+    id: newTodoId(),
     title: cleanTitle,
     dueDate: normalizeDueDate(dueDate),
     done: false,
@@ -84,78 +157,170 @@ export async function createTodo({ title, dueDate = null }) {
     xpAwarded: false,
     rewardedXp: 0,
     rewardedCoins: 0,
+    schemaVersion: 1,
   });
+
+  items = [...items, nextItem];
+  emit();
+
+  enqueueForId(nextItem.id, async () => {
+    try {
+      await repo.save(COLLECTION, nextItem);
+    } catch (err) {
+      console.error('[todosStore] error al crear todo, revirtiendo:', err);
+      items = items.filter((t) => t.id !== nextItem.id);
+      emit();
+    }
+  });
+
+  return nextItem;
 }
 
+// Actualiza un todo al instante en memoria y revierte si falla la persistencia.
 export async function updateTodo(id, patch) {
   const current = getTodoById(id);
   if (!current) return null;
   const nextTitle = patch.title !== undefined ? String(patch.title).trim() : current.title;
   if (!nextTitle) return null;
   const nextDueDate = patch.dueDate !== undefined ? normalizeDueDate(patch.dueDate) : current.dueDate;
-  return repo.save(COLLECTION, {
+
+  const updated = {
     ...current,
     title: nextTitle,
     dueDate: nextDueDate,
+  };
+
+  items = items.map((t) => (t.id === id ? updated : t));
+  emit();
+
+  enqueueForId(id, async () => {
+    try {
+      await repo.save(COLLECTION, updated);
+    } catch (err) {
+      console.error('[todosStore] error al editar todo, revirtiendo:', err);
+      items = items.map((t) => (t.id === id ? current : t));
+      emit();
+    }
   });
+
+  return updated;
 }
 
-// Marca/desmarca un todo conservando XP y monedas reversibles.
+// Marca/desmarca un todo optimísticamente (incluyendo XP y monedas reversibles).
 export async function toggleTodo(id) {
-  if (busyIds.has(id)) return null;
-  const item = getTodoById(id);
-  if (!item) return null;
+  const current = getTodoById(id);
+  if (!current) return null;
 
-  busyIds.add(id);
-  try {
-    if (!item.done) {
-      const r = rewardForTodo(item);
-      let leveledUp = false;
-      if (!item.xpAwarded) {
-        ({ leveledUp } = await addReward(r));
+  let nextItem;
+  let delta;
+  let result;
+
+  if (!current.done) {
+    const r = rewardForTodo(current);
+    delta = current.xpAwarded ? { xp: 0, coins: 0 } : r;
+    const rewardOp = delta.xp || delta.coins ? applyRewardOptimistic(delta) : null;
+    nextItem = {
+      ...current,
+      done: true,
+      completedAt: Date.now(),
+      xpAwarded: true,
+      rewardedXp: r.xp,
+      rewardedCoins: r.coins,
+    };
+    result = {
+      xp: r.xp,
+      coins: r.coins,
+      leveledUp: Boolean(rewardOp?.leveledUp),
+      undone: false,
+    };
+
+    items = items.map((t) => (t.id === id ? nextItem : t));
+    emit();
+
+    enqueueForId(id, async () => {
+      try {
+        await repo.save(COLLECTION, nextItem);
+        if (rewardOp) await rewardOp.persisted;
+      } catch (err) {
+        console.error('[todosStore] error al completar todo, revirtiendo:', err);
+        items = items.map((t) => (t.id === id ? current : t));
+        emit();
+        if (delta.xp || delta.coins) {
+          applyRewardOptimistic({ xp: -delta.xp, coins: -delta.coins });
+        }
       }
-      await repo.save(COLLECTION, {
-        ...item,
-        done: true,
-        completedAt: Date.now(),
-        xpAwarded: true,
-        rewardedXp: r.xp,
-        rewardedCoins: r.coins,
-      });
-      return { xp: r.xp, coins: r.coins, leveledUp, undone: false };
-    }
-
-    const { xp, coins } = awardedAmountOf(item);
-    if (xp || coins) await addReward({ xp: -xp, coins: -coins });
-    await repo.save(COLLECTION, {
-      ...item,
-      done: false,
-      completedAt: null,
-      xpAwarded: false,
-      rewardedXp: 0,
-      rewardedCoins: 0,
     });
-    return { xp: -xp, coins: -coins, leveledUp: false, undone: true };
-  } finally {
-    busyIds.delete(id);
+
+    return result;
   }
+
+  const awarded = awardedAmountOf(current);
+  delta = { xp: -awarded.xp, coins: -awarded.coins };
+  const rewardOp = delta.xp || delta.coins ? applyRewardOptimistic(delta) : null;
+  nextItem = {
+    ...current,
+    done: false,
+    completedAt: null,
+    xpAwarded: false,
+    rewardedXp: 0,
+    rewardedCoins: 0,
+  };
+  result = {
+    xp: -awarded.xp,
+    coins: -awarded.coins,
+    leveledUp: false,
+    undone: true,
+  };
+
+  items = items.map((t) => (t.id === id ? nextItem : t));
+  emit();
+
+  enqueueForId(id, async () => {
+    try {
+      await repo.save(COLLECTION, nextItem);
+      if (rewardOp) await rewardOp.persisted;
+    } catch (err) {
+      console.error('[todosStore] error al desmarcar todo, revirtiendo:', err);
+      items = items.map((t) => (t.id === id ? current : t));
+      emit();
+      if (delta.xp || delta.coins) {
+        applyRewardOptimistic({ xp: -delta.xp, coins: -delta.coins });
+      }
+    }
+  });
+
+  return result;
 }
 
-// Elimina un todo; si estaba completado con recompensa, la revierte para no dejar XP/monedas huérfanas.
+// Elimina un todo optimísticamente; si estaba completado revierte su XP/monedas.
 export async function deleteTodo(id) {
-  if (busyIds.has(id)) return false;
-  const item = getTodoById(id);
-  if (!item) return false;
+  const current = getTodoById(id);
+  if (!current) return false;
 
-  busyIds.add(id);
-  try {
-    if (item.done && item.xpAwarded) {
-      const { xp, coins } = awardedAmountOf(item);
-      if (xp || coins) await addReward({ xp: -xp, coins: -coins });
+  const revertReward = current.done && current.xpAwarded ? awardedAmountOf(current) : { xp: 0, coins: 0 };
+  const rewardOp =
+    revertReward.xp || revertReward.coins
+      ? applyRewardOptimistic({ xp: -revertReward.xp, coins: -revertReward.coins })
+      : null;
+
+  items = items.filter((t) => t.id !== id);
+  emit();
+
+  enqueueForId(id, async () => {
+    try {
+      await repo.remove(COLLECTION, id);
+      if (rewardOp) await rewardOp.persisted;
+    } catch (err) {
+      console.error('[todosStore] error al eliminar todo, revirtiendo:', err);
+      if (!items.some((t) => t.id === current.id)) {
+        items = [...items, current];
+        emit();
+      }
+      if (revertReward.xp || revertReward.coins) {
+        applyRewardOptimistic({ xp: revertReward.xp, coins: revertReward.coins });
+      }
     }
-    await repo.remove(COLLECTION, id);
-    return true;
-  } finally {
-    busyIds.delete(id);
-  }
+  });
+
+  return true;
 }

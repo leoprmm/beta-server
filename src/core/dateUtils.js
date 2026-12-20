@@ -29,14 +29,6 @@ export function todayYmd(now = new Date()) {
   return toLocalYmd(now);
 }
 
-// Formatea un timestamp (ms) como "YYYY-MM-DD HH:mm" en hora local (nunca toISOString).
-export function formatLocalDateTime(epochMs) {
-  if (typeof epochMs !== 'number' || !Number.isFinite(epochMs)) return '';
-  const d = new Date(epochMs);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${toLocalYmd(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export function parseLocalYmd(value) {
   if (typeof value !== 'string' || !YMD_RE.test(value)) return null;
   const [y, m, d] = value.split('-').map(Number);
@@ -56,35 +48,35 @@ export function addDaysYmd(ymdStr, days) {
   return toLocalYmd(dt);
 }
 
-// Devuelve los 7 días (Lun..Dom) de la semana actual en hora local.
-export function getCurrentWeekDays(now = new Date()) {
+// Ventana móvil de 7 días empezando en Hoy (hoy .. hoy + 6) en hora local, sin días pasados.
+export function getRollingWeekDays(now = new Date(), count = 7) {
   const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const todayStr = toLocalYmd(base);
-  const offsetToMonday = (base.getDay() + 6) % 7;
-  const monday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - offsetToMonday);
-
-  return DAYS_SHORT.map((shortLabel, i) => {
-    const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
-    const ymd = toLocalYmd(dt);
-    return {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const dt = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+    const dayIdx = (dt.getDay() + 6) % 7;
+    out.push({
       date: dt,
-      ymd,
-      shortLabel,
-      longLabel: DAYS_LONG[i],
+      ymd: toLocalYmd(dt),
+      shortLabel: DAYS_SHORT[dayIdx],
+      longLabel: DAYS_LONG[dayIdx],
       dayNum: dt.getDate(),
-      isToday: ymd === todayStr,
-    };
-  });
+      isToday: i === 0,
+    });
+  }
+  return out;
 }
 
-// Domingo de la semana actual en hora local ("YYYY-MM-DD").
-export function endOfCurrentWeekYmd(now = new Date()) {
-  return getCurrentWeekDays(now)[6].ymd;
+// Último día de la ventana móvil de 7 días (hoy + 6) en hora local ("YYYY-MM-DD").
+export function rollingWindowEndYmd(now = new Date()) {
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6);
+  return toLocalYmd(base);
 }
 
-// Lunes de la próxima semana en hora local ("YYYY-MM-DD").
-export function nextWeekMondayYmd(now = new Date()) {
-  return addDaysYmd(endOfCurrentWeekYmd(now), 1);
+// Primer día estrictamente posterior a la ventana de 7 días (hoy + 7) en hora local.
+export function afterRollingWindowYmd(now = new Date()) {
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
+  return toLocalYmd(base);
 }
 
 // Etiqueta compacta para tarjetas ("Hoy", "Mañana", "Ayer", o "22 dic").

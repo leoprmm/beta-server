@@ -15,6 +15,7 @@ import { mountShell } from './shell/shell.js';
 import { mountLoginView } from './shell/loginView.js';
 import { monito } from './core/monito.js';
 import { startTodosStore, stopTodosStore } from './core/todosStore.js';
+import { startStatsStore, stopStatsStore } from './core/progression.js';
 import { quickTodoModal } from './ui/quickTodoModal.js';
 import { petMenu } from './ui/petMenu.js';
 
@@ -32,11 +33,13 @@ function clearCurrentView() {
   quickTodoModal.destroy();
   petMenu.destroy();
   stopTodosStore();
+  stopStatsStore();
 }
 
 async function mountAppForUser(baseUser, useFirebase) {
   const seq = ++bootSeq;
   stopTodosStore();
+  stopStatsStore();
   setRepoSession({ uid: baseUser.uid, useFirebase });
   await ensureUserDefaults();
   if (seq !== bootSeq) return;
@@ -51,6 +54,7 @@ async function mountAppForUser(baseUser, useFirebase) {
   setCurrentUser(user);
 
   startTodosStore();
+  startStatsStore();
 
   const ctx = { repo, user, theme, monito };
   const shell = await mountShell(root, ctx);

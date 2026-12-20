@@ -7,7 +7,7 @@
   background: rgb(0 0 0 / 0.48);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pet-menu-backdrop.open {
@@ -22,6 +22,7 @@
   bottom: 0;
   z-index: 26;
   max-height: 80vh;
+  overflow-x: hidden;
   overflow-y: auto;
   display: grid;
   gap: 12px;
@@ -32,11 +33,13 @@
   border-bottom: 0;
   border-radius: var(--radius) var(--radius) 0 0;
   box-shadow: var(--shadow);
+  pointer-events: none;
   transform: translateY(100%);
-  transition: transform 0.22s ease;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pet-menu.open {
+  pointer-events: auto;
   transform: translateY(0);
 }
 
@@ -60,6 +63,13 @@
   min-width: 0;
 }
 
+.pet-menu-head-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
 .pet-menu-title {
   font-size: 0.95rem;
   font-weight: 700;
@@ -67,6 +77,26 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.pet-theme-toggle {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 1rem;
+  line-height: 1;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
+}
+
+.pet-theme-toggle:active {
+  transform: scale(0.92);
 }
 
 .pet-menu-actions {
@@ -87,7 +117,7 @@
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  transition: transform 0.12s ease, opacity 0.12s ease;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
 }
 
 .pet-action-btn:active {
@@ -156,6 +186,18 @@
 .pet-summary {
   display: grid;
   gap: 10px;
+  animation: pet-pane-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pet-pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .pet-summary-grid {
@@ -214,7 +256,7 @@
     pointer-events: none;
     transform: translateY(8px) scale(0.98);
     transform-origin: top left;
-    transition: transform 0.18s ease, opacity 0.16s ease;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
   }
 
   .pet-menu.open {
@@ -226,7 +268,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pet-menu-backdrop,
-  .pet-menu {
+  .pet-menu,
+  .pet-action-btn,
+  .pet-theme-toggle {
     transition-duration: 0.01s;
+  }
+
+  .pet-summary {
+    animation: none;
   }
 }

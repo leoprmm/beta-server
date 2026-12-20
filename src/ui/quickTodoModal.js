@@ -1,12 +1,12 @@
 // Modal único reutilizable para:
-// 1) Pop-up de un día en el calendario semanal de Home (lista + captura rápida con fecha prellenada)
+// 1) Pop-up de un día en la tira de 7 días de Home (lista + captura rápida con fecha prellenada)
 // 2) Captura rápida desde Mind / To do
 // 3) Edición de cualquier To do (texto y fecha)
 import './quickTodoModal.css';
 import {
+  afterRollingWindowYmd,
   formatDateShort,
   formatDayHeading,
-  nextWeekMondayYmd,
   normalizeDueDate,
   todayYmd,
 } from '../core/dateUtils.js';
@@ -21,7 +21,7 @@ let pillEl = null;
 let form = null;
 let titleInput = null;
 let dateInput = null;
-let nextWeekBtn = null;
+let laterBtn = null;
 let clearDateBtn = null;
 let hintEl = null;
 let submitBtn = null;
@@ -44,9 +44,14 @@ function sortDayItems(a, b) {
   return Number(a.done) - Number(b.done) || (a.createdAt ?? 0) - (b.createdAt ?? 0);
 }
 
-function updateHint() {
+function updateHint(overrideText = '') {
   const val = normalizeDueDate(dateInput.value);
-  clearDateBtn.hidden = !val;
+  // En modo día no ocultamos ni quitamos la fecha por accidente.
+  clearDateBtn.hidden = mode === 'day' || !val;
+  if (overrideText) {
+    hintEl.textContent = overrideText;
+    return;
+  }
   if (val) {
     hintEl.textContent = `Programado para ${formatDateShort(val)} (${val})`;
   } else {
@@ -99,11 +104,11 @@ function ensureMounted() {
       </div>
       <button type="button" class="btn btn-sm btn-ghost" data-role="close">Cerrar</button>
     </div>
-    <form class="qmodal-form" data-role="form">
-      <input name="title" required maxlength="120" autocomplete="off" aria-label="Título" />
+    <form class="qmodal-form" data-role="form" novalidate>
+      <input name="title" maxlength="120" autocomplete="off" aria-label="Título" />
       <div class="qmodal-date-row">
         <input type="date" name="dueDate" aria-label="Fecha (opcional)" />
-        <button type="button" class="btn btn-sm btn-chip" data-role="next-week" hidden>Próx. semana</button>
+        <button type="button" class="btn btn-sm btn-chip" data-role="later" hidden>En 7 días</button>
         <button type="button" class="btn btn-sm btn-ghost" data-role="clear-date" hidden>Sin fecha</button>
       </div>
       <span class="qmodal-hint text-muted" data-role="hint"></span>
@@ -119,7 +124,7 @@ function ensureMounted() {
   form = dialog.querySelector('[data-role="form"]');
   titleInput = form.elements.title;
   dateInput = form.elements.dueDate;
-  nextWeekBtn = dialog.querySelector('[data-role="next-week"]');
+  laterBtn = dialog.querySelector('[data-role="later"]');
   clearDateBtn = dialog.querySelector('[data-role="clear-date"]');
   hintEl = dialog.querySelector('[data-role="hint"]');
   submitBtn = dialog.querySelector('[data-role="submit"]');
@@ -137,11 +142,11 @@ function ensureMounted() {
     },
   });
 
-  dateInput.addEventListener('change', updateHint);
-  dateInput.addEventListener('input', updateHint);
+  dateInput.addEventListener('change', () => updateHint());
+  dateInput.addEventListener('input', () => updateHint());
 
-  nextWeekBtn.addEventListener('click', () => {
-    dateInput.value = nextWeekMondayYmd();
+  laterBtn.addEventListener('click', () => {
+    dateInput.value = afterRollingWindowYmd();
     updateHint();
   });
 
@@ -166,33 +171,47 @@ function ensureMounted() {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = titleInput.value.trim();
-    if (!title) return;
-    const dueDate = normalizeDueDate(dateInput.value);
+    if (!title) {
+      titleInput.focus();
+      return;
+    }
 
-    submitBtn.disabled = true;
-    try {
-      if (mode === 'edit' && editingId) {
-        await updateTodo(editingId, { title, dueDate });
-        if (returnToDay) {
-          const targetDay = returnToDay;
-          returnToDay = null;
-          configureDay(targetDay);
-        } else {
-          close();
-        }
-      } else if (mode === 'day') {
-        await createTodo({ title, dueDate });
-        titleInput.value = '';
-        dateInput.value = activeDayYmd;
-        updateHint();
-        titleInput.focus();
+    const currentMode = mode;
+    const targetDay = activeDayYmd;
+    // En modo día, siempre garantiza una fecha local válida (fallback al día abierto).
+    const dueDate =
+      currentMode === 'day'
+        ? normalizeDueDate(dateInput.value) ?? targetDay
+        : normalizeDueDate(dateInput.value);
+
+    if (currentMode === 'edit' && editingId) {
+      const targetEditId = editingId;
+      await updateTodo(targetEditId, { title, dueDate });
+      if (returnToDay) {
+        const backDay = returnToDay;
+        returnToDay = null;
+        configureDay(backDay);
       } else {
-        await createTodo({ title, dueDate });
         close();
       }
-    } finally {
-      submitBtn.disabled = false;
+      return;
     }
+
+    if (currentMode === 'day') {
+      await createTodo({ title, dueDate });
+      if (isOpen && mode === 'day' && activeDayYmd === targetDay) {
+        titleInput.value = '';
+        dateInput.value = targetDay;
+        updateHint(
+          dueDate !== targetDay ? `Guardado en ${formatDateShort(dueDate)} (${dueDate})` : '',
+        );
+        titleInput.focus();
+      }
+      return;
+    }
+
+    await createTodo({ title, dueDate });
+    close();
   });
 
   document.body.append(backdrop, dialog);
@@ -221,7 +240,7 @@ function configureDay(dateYmd) {
   titleInput.value = '';
   titleInput.placeholder = 'Nuevo To do para este día...';
   dateInput.value = dateYmd;
-  nextWeekBtn.hidden = true;
+  laterBtn.hidden = true;
   cancelBtn.hidden = true;
   submitBtn.textContent = 'Agregar';
   dayListWrap.hidden = false;
@@ -241,7 +260,7 @@ function configureEdit(item) {
   titleInput.value = item.title;
   titleInput.placeholder = 'Título del To do';
   dateInput.value = item.dueDate ?? '';
-  nextWeekBtn.hidden = false;
+  laterBtn.hidden = false;
   cancelBtn.hidden = false;
   submitBtn.textContent = 'Guardar';
   dayListWrap.hidden = true;
@@ -265,7 +284,7 @@ function openCreate({
   defaultDate = null,
   heading = 'Nuevo To do',
   placeholder = '¿Qué tienes en mente?',
-  showNextWeekShortcut = false,
+  showLaterShortcut = false,
   opener = null,
 } = {}) {
   ensureMounted();
@@ -281,7 +300,7 @@ function openCreate({
   titleInput.value = '';
   titleInput.placeholder = placeholder;
   dateInput.value = normalizeDueDate(defaultDate) ?? '';
-  nextWeekBtn.hidden = !showNextWeekShortcut;
+  laterBtn.hidden = !showLaterShortcut;
   cancelBtn.hidden = false;
   submitBtn.textContent = 'Agregar';
   dayListWrap.hidden = true;

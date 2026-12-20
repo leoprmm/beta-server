@@ -9,10 +9,15 @@
   flex: none;
   border-radius: 50%;
   line-height: 0;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.monito-btn:active {
+  transform: scale(0.95);
 }
 
 .monito-btn.bounce {
-  animation: monito-bounce 0.4s ease-out;
+  animation: monito-bounce 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .monito-bubble {
@@ -40,17 +45,17 @@
 }
 
 .monito-bubble.pop {
-  animation: bubble-pop 0.3s ease-out;
+  animation: bubble-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes monito-bounce {
   0% { transform: scale(1) rotate(0); }
-  40% { transform: scale(1.12) rotate(-6deg); }
+  40% { transform: scale(1.1) rotate(-5deg); }
   100% { transform: scale(1) rotate(0); }
 }
 
 @keyframes bubble-pop {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -81,10 +86,10 @@
   background: var(--xp);
   transform-origin: left;
   transform: scaleX(0);
-  transition: transform 0.3s ease;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Tira semanal integrada */
+/* Tira móvil de 7 días (Hoy .. Hoy + 6) */
 .home-calendar {
   display: grid;
   gap: 10px;
@@ -127,7 +132,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  transition: transform 0.12s ease, opacity 0.12s ease;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
 }
 
 .home-day-btn:active {
@@ -185,22 +190,15 @@
   gap: 10px;
 }
 
-.home-themes {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.home-theme-chips {
-  display: flex;
-  gap: 8px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .monito-btn.bounce,
   .monito-bubble.pop {
     animation-duration: 0.01s;
+  }
+
+  .xp-fill,
+  .home-day-btn,
+  .monito-btn {
+    transition-duration: 0.01s;
   }
 }

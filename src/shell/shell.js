@@ -20,13 +20,6 @@ export async function mountShell(root, ctx) {
         </button>
       </nav>
       <div class="shell-main">
-        <header class="topbar">
-          <strong class="brand">Lighter</strong>
-          <label class="theme-picker">
-            <span class="text-muted">Tema</span>
-            <select data-role="theme"></select>
-          </label>
-        </header>
         <main class="view" id="view"></main>
       </div>
     </div>`;
@@ -34,7 +27,6 @@ export async function mountShell(root, ctx) {
   const navList = root.querySelector('[data-role="navlist"]');
   const addBtn = root.querySelector('[data-role="add"]');
   const view = root.querySelector('#view');
-  const select = root.querySelector('[data-role="theme"]');
 
   async function renderNav() {
     const modules = await Promise.all(enabled.map(loadModule));
@@ -62,19 +54,6 @@ export async function mountShell(root, ctx) {
       } else a.removeAttribute('aria-current');
     }
   }
-
-  for (const t of ctx.theme.list()) {
-    const o = document.createElement('option');
-    o.value = o.textContent = t;
-    select.append(o);
-  }
-  select.value = ctx.theme.get();
-  const onSelectTheme = () => ctx.theme.set(select.value);
-  const onThemeChange = () => {
-    select.value = ctx.theme.get();
-  };
-  select.addEventListener('change', onSelectTheme);
-  document.addEventListener('themechange', onThemeChange);
 
   const router = createRouter({
     container: view,
@@ -114,8 +93,6 @@ export async function mountShell(root, ctx) {
       panel.destroy();
       quickTodoModal.destroy();
       petMenu.destroy();
-      select.removeEventListener('change', onSelectTheme);
-      document.removeEventListener('themechange', onThemeChange);
       addBtn.removeEventListener('click', onAddClick);
       root.replaceChildren();
     },
