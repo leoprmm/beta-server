@@ -16,6 +16,7 @@ import { mountLoginView } from './shell/loginView.js';
 import { monito } from './core/monito.js';
 import { startTodosStore, stopTodosStore } from './core/todosStore.js';
 import { quickTodoModal } from './ui/quickTodoModal.js';
+import { petMenu } from './ui/petMenu.js';
 
 const root = document.querySelector('#app');
 let teardown = null;
@@ -29,6 +30,7 @@ function clearCurrentView() {
   teardown?.();
   teardown = null;
   quickTodoModal.destroy();
+  petMenu.destroy();
   stopTodosStore();
 }
 

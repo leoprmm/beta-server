@@ -1,9 +1,10 @@
 import './home.css';
 import { getCurrentWeekDays, todayYmd } from '../dateUtils.js';
 import { computeStreak, subscribeStats, XP_PER_LEVEL } from '../progression.js';
-import { subscribeTodos } from '../todosStore.js';
+import { subscribeTodos, getTodos, isTodosLoaded } from '../todosStore.js';
 import { createTodoList } from '../../ui/todoList.js';
 import { quickTodoModal } from '../../ui/quickTodoModal.js';
+import { petMenu } from '../../ui/petMenu.js';
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -31,13 +32,13 @@ export default {
   meta: { title: 'Home', icon: 'home' },
 
   mount(container, ctx) {
-    const { monito, theme } = ctx;
+    const { repo, monito, theme } = ctx;
     let todos = [];
 
     container.innerHTML = `
       <h1>Home</h1>
       <section class="card monito-card">
-        <button type="button" class="monito-btn" data-role="monito" aria-label="Tocar al monito">${AVATAR}</button>
+        <button type="button" class="monito-btn" data-role="monito" aria-label="Abrir acciones del monito" aria-haspopup="dialog" aria-expanded="false" aria-controls="${petMenu.id}">${AVATAR}</button>
         <p class="monito-bubble" data-role="bubble"></p>
       </section>
       <section class="card home-stats" aria-label="Progreso">
@@ -94,6 +95,12 @@ export default {
       void monitoBtn.offsetWidth;
       monitoBtn.classList.add('bounce');
       speak(contextPhrase());
+      petMenu.toggle({
+        trigger: monitoBtn,
+        getTodos,
+        isLoaded: isTodosLoaded,
+        repo,
+      });
     };
     const onMonitoEnd = () => monitoBtn.classList.remove('bounce');
     monitoBtn.addEventListener('click', onMonitoClick);
@@ -199,6 +206,7 @@ export default {
         q('fill').style.transform = `scaleX(${(s.xp % XP_PER_LEVEL) / XP_PER_LEVEL})`;
       }),
       () => list.destroy(),
+      () => petMenu.close(),
       () => document.removeEventListener('themechange', syncThemes),
       () => monitoBtn.removeEventListener('click', onMonitoClick),
       () => monitoBtn.removeEventListener('animationend', onMonitoEnd),

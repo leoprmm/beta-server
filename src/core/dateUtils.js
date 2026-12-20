@@ -29,6 +29,14 @@ export function todayYmd(now = new Date()) {
   return toLocalYmd(now);
 }
 
+// Formatea un timestamp (ms) como "YYYY-MM-DD HH:mm" en hora local (nunca toISOString).
+export function formatLocalDateTime(epochMs) {
+  if (typeof epochMs !== 'number' || !Number.isFinite(epochMs)) return '';
+  const d = new Date(epochMs);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${toLocalYmd(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function parseLocalYmd(value) {
   if (typeof value !== 'string' || !YMD_RE.test(value)) return null;
   const [y, m, d] = value.split('-').map(Number);
