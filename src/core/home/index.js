@@ -5,6 +5,7 @@ import { subscribeTodos, getTodos, isTodosLoaded } from '../todosStore.js';
 import { createTodoList } from '../../ui/todoList.js';
 import { quickTodoModal } from '../../ui/quickTodoModal.js';
 import { petMenu } from '../../ui/petMenu.js';
+import { formatUnlockMessage } from '../../ui/petUnlockToast.js';
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -171,6 +172,18 @@ export default {
       list.render([{ items: dueItems }], 'Nada pendiente por hoy 🎉');
     }
 
+    // Reacción del monito en Home al desbloquear un módulo nuevo por nivel.
+    // TODO(petGuide.js): Punto exacto para encadenar el tour interactivo guiado desde el monito.
+    const onModuleUnlocked = (e) => {
+      const { moduleId, level } = e?.detail ?? {};
+      if (!moduleId) return;
+      monitoBtn.classList.remove('bounce');
+      void monitoBtn.offsetWidth;
+      monitoBtn.classList.add('bounce');
+      speak(formatUnlockMessage(moduleId, level ?? 2));
+    };
+    window.addEventListener('lighter:module-unlocked', onModuleUnlocked);
+
     cleanup = [
       subscribeTodos((docs) => {
         todos = docs;
@@ -185,6 +198,7 @@ export default {
       }),
       () => list.destroy(),
       () => petMenu.close(),
+      () => window.removeEventListener('lighter:module-unlocked', onModuleUnlocked),
       () => monitoBtn.removeEventListener('click', onMonitoClick),
       () => monitoBtn.removeEventListener('animationend', onMonitoEnd),
       () => calendarEl.removeEventListener('click', onCalendarClick),

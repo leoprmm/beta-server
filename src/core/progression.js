@@ -50,6 +50,19 @@ export function startStatsStore() {
   });
 }
 
+export async function initStatsStore() {
+  try {
+    const doc = await repo.get(COLLECTION, DOC_ID);
+    cachedStats = normalizeStats(doc);
+  } catch (err) {
+    console.error('[progression] error al cargar stats iniciales:', err);
+    cachedStats = { ...DEFAULT_STATS };
+  }
+  startStatsStore();
+  emitStats();
+  return { ...cachedStats };
+}
+
 export function stopStatsStore() {
   statsUnsub?.();
   statsUnsub = null;
@@ -58,11 +71,36 @@ export function stopStatsStore() {
   emitStats();
 }
 
+export function getCachedStats() {
+  return { ...cachedStats };
+}
+
 export const rewardForTodo = (item) => (item?.dueDate ? REWARDS.dated : REWARDS.note);
 
 export async function getStats() {
   if (statsUnsub) return { ...cachedStats };
   return normalizeStats(await repo.get(COLLECTION, DOC_ID));
+}
+
+// Reinicia únicamente al usuario activo a Nivel 1 (xp: 0, coins: 0) y persiste en Firestore/local.
+export async function resetStatsToLevel1() {
+  const next = { ...DEFAULT_STATS };
+  cachedStats = next;
+  emitStats();
+
+  pendingWrites++;
+  const persisted = queue.then(async () => {
+    try {
+      const saved = await repo.save(COLLECTION, { ...DEFAULT_STATS });
+      cachedStats = normalizeStats(saved);
+      emitStats();
+      return { ...cachedStats };
+    } finally {
+      pendingWrites = Math.max(0, pendingWrites - 1);
+    }
+  });
+  queue = persisted.catch(() => {});
+  return persisted;
 }
 
 // Aplica delta de XP/monedas en memoria de inmediato y persiste en cola con rollback en error.
