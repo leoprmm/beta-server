@@ -29,7 +29,27 @@ async function notify(uid, col) {
   set.forEach((fn) => fn(docs));
 }
 
+const profileKey = (uid) => `${ROOT}:users/${uid}`;
+
 export const localAdapter = {
+  async getProfile(uid) {
+    return read(profileKey(uid));
+  },
+
+  async saveProfile(uid, data) {
+    const now = Date.now();
+    const prev = read(profileKey(uid)) ?? {};
+    const doc = {
+      ...prev,
+      ...data,
+      uid,
+      schemaVersion: SCHEMA_VERSION,
+      updatedAt: now,
+    };
+    localStorage.setItem(profileKey(uid), JSON.stringify(doc));
+    return doc;
+  },
+
   async get(uid, col, id) {
     return read(key(uid, col, id));
   },

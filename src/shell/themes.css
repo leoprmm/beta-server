@@ -13,6 +13,7 @@
   --edit: #2563eb;
   --on-edit: #ffffff;
   --focus: #93c5fd;
+  --danger: #f87171;
   --radius: 12px;
   --shadow: none;
   --font: var(--font-base);
@@ -31,6 +32,7 @@
   --edit: #1d4ed8;
   --on-edit: #ffffff;
   --focus: #1d4ed8;
+  --danger: #dc2626;
   --radius: 12px;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.05);
   --font: var(--font-base);

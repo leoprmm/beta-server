@@ -2,6 +2,8 @@ import './home.css';
 import { getRollingWeekDays, todayYmd } from '../dateUtils.js';
 import { computeStreak, subscribeStats, XP_PER_LEVEL } from '../progression.js';
 import { subscribeTodos, getTodos, isTodosLoaded } from '../todosStore.js';
+import { getCurrentUser } from '../user.js';
+import { getPetGreeting, getPetTapMessage } from '../petDialogue.js';
 import { createTodoList } from '../../ui/todoList.js';
 import { quickTodoModal } from '../../ui/quickTodoModal.js';
 import { petMenu } from '../../ui/petMenu.js';
@@ -34,7 +36,8 @@ export default {
 
   mount(container, ctx) {
     const { repo, monito, theme } = ctx;
-    let todos = [];
+    let todos = getTodos();
+    let hydratedGreeting = isTodosLoaded();
 
     container.innerHTML = `
       <h1>Home</h1>
@@ -76,21 +79,20 @@ export default {
       bubble.classList.add('pop');
     }
 
-    function contextPhrase() {
-      const pending = todos.filter((t) => !t.done).length;
-      const streak = computeStreak(todos);
-      const pool = ['idle'];
-      if (!pending) pool.push('noPending', 'noPending');
-      if (streak >= 2) pool.push('streak', 'streak');
-      const key = pool[Math.floor(Math.random() * pool.length)];
-      return monito.say(key, { n: streak });
-    }
+    const currentDisplayName = () => getCurrentUser()?.displayName ?? '';
 
     const onMonitoClick = () => {
       monitoBtn.classList.remove('bounce');
       void monitoBtn.offsetWidth;
       monitoBtn.classList.add('bounce');
-      speak(contextPhrase());
+      speak(
+        getPetTapMessage({
+          displayName: currentDisplayName(),
+          todos,
+          streak: computeStreak(todos),
+          monito,
+        }),
+      );
       petMenu.toggle({
         trigger: monitoBtn,
         getTodos,
@@ -102,7 +104,7 @@ export default {
     const onMonitoEnd = () => monitoBtn.classList.remove('bounce');
     monitoBtn.addEventListener('click', onMonitoClick);
     monitoBtn.addEventListener('animationend', onMonitoEnd);
-    speak(monito.greeting());
+    speak(getPetGreeting({ displayName: currentDisplayName(), todos }));
 
     // --- Reacción del monito al completar ---
     const handleToggle = (_item, res) => {
@@ -184,9 +186,18 @@ export default {
     };
     window.addEventListener('lighter:module-unlocked', onModuleUnlocked);
 
+    const onUserUpdated = () => {
+      speak(getPetGreeting({ displayName: currentDisplayName(), todos }));
+    };
+    window.addEventListener('lighter:user-updated', onUserUpdated);
+
     cleanup = [
       subscribeTodos((docs) => {
         todos = docs;
+        if (!hydratedGreeting && isTodosLoaded()) {
+          hydratedGreeting = true;
+          speak(getPetGreeting({ displayName: currentDisplayName(), todos }));
+        }
         renderCalendar();
         renderDueNow();
       }),
@@ -199,6 +210,7 @@ export default {
       () => list.destroy(),
       () => petMenu.close(),
       () => window.removeEventListener('lighter:module-unlocked', onModuleUnlocked),
+      () => window.removeEventListener('lighter:user-updated', onUserUpdated),
       () => monitoBtn.removeEventListener('click', onMonitoClick),
       () => monitoBtn.removeEventListener('animationend', onMonitoEnd),
       () => calendarEl.removeEventListener('click', onCalendarClick),

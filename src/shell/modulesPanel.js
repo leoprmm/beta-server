@@ -8,15 +8,9 @@ function formatPackLabel(pack) {
   return pack.charAt(0).toUpperCase() + pack.slice(1);
 }
 
-// Panel (sheet) para filtrar, activar o desactivar módulos y cerrar sesión.
+// Panel (sheet) limpio para explorar, filtrar y activar/desactivar módulos.
 // Solo anima transform y opacity; muestra bloqueos por nivel y chips de pack dinámicos.
-export function createModulesPanel({
-  getEnabled,
-  getLevel = () => 1,
-  onToggle,
-  userEmail = '',
-  onLogout = null,
-}) {
+export function createModulesPanel({ getEnabled, getLevel = () => 1, onToggle }) {
   const backdrop = document.createElement('div');
   backdrop.className = 'sheet-backdrop';
 
@@ -32,22 +26,11 @@ export function createModulesPanel({
       <button type="button" class="btn btn-sm btn-ghost" data-role="close">Cerrar</button>
     </div>
     <div class="sheet-filters" role="group" aria-label="Filtrar módulos" data-role="filters"></div>
-    <ul class="sheet-list" data-role="list"></ul>
-    ${
-      onLogout
-        ? `<div class="sheet-account">
-            <span class="sheet-email text-muted" data-role="email"></span>
-            <button type="button" class="btn btn-sm btn-ghost" data-role="logout">Cerrar sesión</button>
-          </div>`
-        : ''
-    }`;
+    <ul class="sheet-list" data-role="list"></ul>`;
 
   const filtersEl = sheet.querySelector('[data-role="filters"]');
   const list = sheet.querySelector('[data-role="list"]');
   const closeBtn = sheet.querySelector('[data-role="close"]');
-  const emailEl = sheet.querySelector('[data-role="email"]');
-  const logoutBtn = sheet.querySelector('[data-role="logout"]');
-  if (emailEl) emailEl.textContent = userEmail || 'Sesión activa';
 
   let entries = null;
   let isOpen = false;
@@ -216,14 +199,6 @@ export function createModulesPanel({
   });
   closeBtn.addEventListener('click', close);
   backdrop.addEventListener('click', close);
-
-  if (logoutBtn && onLogout) {
-    logoutBtn.addEventListener('click', async () => {
-      logoutBtn.disabled = true;
-      close();
-      await onLogout();
-    });
-  }
 
   return {
     nodes: [backdrop, sheet],

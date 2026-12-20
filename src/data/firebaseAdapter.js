@@ -27,12 +27,32 @@ function docRef(uid, col, id) {
   return doc(assertDb(), 'users', uid, col, id);
 }
 
+function userRef(uid) {
+  return doc(assertDb(), 'users', uid);
+}
+
 // Firestore rechaza campos con valor undefined.
 function stripUndefined(obj) {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
 }
 
 export const firebaseAdapter = {
+  async getProfile(uid) {
+    const snap = await getDoc(userRef(uid));
+    return snap.exists() ? { ...snap.data(), uid: snap.id } : null;
+  },
+
+  async saveProfile(uid, data) {
+    const now = Date.now();
+    const payload = stripUndefined({
+      ...data,
+      schemaVersion: SCHEMA_VERSION,
+      updatedAt: now,
+    });
+    await setDoc(userRef(uid), payload, { merge: true });
+    return payload;
+  },
+
   async get(uid, col, id) {
     const snap = await getDoc(docRef(uid, col, id));
     return snap.exists() ? { ...snap.data(), id: snap.id } : null;

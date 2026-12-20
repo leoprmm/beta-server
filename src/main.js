@@ -10,7 +10,12 @@ import {
 import { getUnlockableModules } from './registry.js';
 import { DEMO_USER, setCurrentUser } from './core/user.js';
 import { loadModulesPrefs, saveModulesPrefs } from './core/modulesPrefs.js';
-import { isAuthEnabled, subscribeAuth } from './core/auth.js';
+import {
+  consumePendingDisplayName,
+  hasPasswordProvider,
+  isAuthEnabled,
+  subscribeAuth,
+} from './core/auth.js';
 import { initTheme, theme } from './shell/theme.js';
 import { mountShell } from './shell/shell.js';
 import { mountLoginView } from './shell/loginView.js';
@@ -81,8 +86,19 @@ async function mountAppForUser(baseUser, useFirebase) {
   await initTheme();
   if (seq !== bootSeq) return;
 
-  const initialStats = await initStatsStore();
+  const [initialStats, profileDoc] = await Promise.all([
+    initStatsStore(),
+    repo.getProfile().catch(() => null),
+  ]);
   if (seq !== bootSeq) return;
+
+  const pendingName = consumePendingDisplayName(baseUser.email);
+  const resolvedName = String(
+    pendingName ?? profileDoc?.displayName ?? baseUser.displayName ?? '',
+  ).trim();
+  if (pendingName && pendingName !== profileDoc?.displayName) {
+    repo.saveProfile({ displayName: pendingName }).catch(() => {});
+  }
 
   const { enabled: enabledModules, unlocked: unlockedModules } = await loadModulesPrefs(
     repo,
@@ -91,7 +107,7 @@ async function mountAppForUser(baseUser, useFirebase) {
   );
   if (seq !== bootSeq) return;
 
-  const user = { ...baseUser, enabledModules };
+  const user = { ...baseUser, displayName: resolvedName, enabledModules };
   setCurrentUser(user);
 
   startTodosStore();
@@ -135,9 +151,10 @@ async function boot() {
     showLoader();
     const user = {
       uid: fbUser.uid,
-      displayName: fbUser.displayName || fbUser.email || 'Usuario',
+      displayName: fbUser.displayName || '',
       email: fbUser.email || '',
       photoURL: fbUser.photoURL || null,
+      canChangePassword: hasPasswordProvider(fbUser),
       enabledModules: [...DEFAULT_ENABLED_MODULES],
       customModules: [],
     };

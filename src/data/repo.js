@@ -48,6 +48,14 @@ export async function ensureUserDefaults() {
 }
 
 export const repo = {
+  async getProfile() {
+    return activeAdapter.getProfile(uidOf());
+  },
+
+  async saveProfile(data) {
+    return activeAdapter.saveProfile(uidOf(), data);
+  },
+
   async get(col, id) {
     return activeAdapter.get(uidOf(), col, id);
   },
