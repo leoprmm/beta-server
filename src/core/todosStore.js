@@ -7,6 +7,7 @@ import { addReward, awardedAmountOf, rewardForTodo } from './progression.js';
 const COLLECTION = 'todos';
 
 let items = [];
+let loaded = false;
 let repoUnsub = null;
 const listeners = new Set();
 const busyIds = new Set();
@@ -36,6 +37,7 @@ export function startTodosStore() {
   if (repoUnsub) return;
   repoUnsub = repo.subscribe(COLLECTION, (docs) => {
     items = docs.map(normalizeTodo);
+    loaded = true;
     emit();
   });
 }
@@ -44,12 +46,17 @@ export function stopTodosStore() {
   repoUnsub?.();
   repoUnsub = null;
   items = [];
+  loaded = false;
   busyIds.clear();
   emit();
 }
 
 export function getTodos() {
   return items;
+}
+
+export function isTodosLoaded() {
+  return loaded;
 }
 
 export function getTodoById(id) {

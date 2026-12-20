@@ -5,6 +5,7 @@ import { loadModule } from '../registry.js';
 import { saveEnabledModules } from '../core/modulesPrefs.js';
 import { isAuthEnabled, logout } from '../core/auth.js';
 import { quickTodoModal } from '../ui/quickTodoModal.js';
+import { petMenu } from '../ui/petMenu.js';
 
 export async function mountShell(root, ctx) {
   let enabled = [...ctx.user.enabledModules];
@@ -82,6 +83,7 @@ export async function mountShell(root, ctx) {
     onChange(id) {
       activeId = id;
       quickTodoModal.close();
+      petMenu.close();
       markActive();
     },
   });
@@ -111,6 +113,7 @@ export async function mountShell(root, ctx) {
       router.stop();
       panel.destroy();
       quickTodoModal.destroy();
+      petMenu.destroy();
       select.removeEventListener('change', onSelectTheme);
       document.removeEventListener('themechange', onThemeChange);
       addBtn.removeEventListener('click', onAddClick);
