@@ -167,7 +167,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+.sheet-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.sheet-filters .btn-chip {
+  padding: 0 11px;
+  font-size: 0.8125rem;
 }
 
 .sheet-list {
@@ -182,6 +194,29 @@
   gap: 12px;
   padding: 12px 0;
   border-top: 1px solid var(--border);
+}
+
+.sheet-row.is-locked {
+  opacity: 0.68;
+}
+
+.sheet-lock {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sheet-empty {
+  padding: 20px 0;
+  text-align: center;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
 }
 
 .sheet-row .nav-icon {

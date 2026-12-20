@@ -5,7 +5,7 @@ import { firebaseAdapter } from './firebaseAdapter.js';
 import { localAdapter } from './localAdapter.js';
 import { getCurrentUser } from '../core/user.js';
 
-export const DEFAULT_ENABLED_MODULES = ['home', 'mind', 'todo', 'store'];
+export const DEFAULT_ENABLED_MODULES = ['home', 'mind', 'todo'];
 export const DEFAULT_THEME_VALUE = 'dark';
 
 let activeAdapter = localAdapter;
@@ -33,7 +33,13 @@ export async function ensureUserDefaults() {
 
   const writes = [];
   if (!modulesDoc) {
-    writes.push(repo.save('settings', { id: 'modules', enabled: [...DEFAULT_ENABLED_MODULES] }));
+    writes.push(
+      repo.save('settings', {
+        id: 'modules',
+        enabled: [...DEFAULT_ENABLED_MODULES],
+        unlocked: [],
+      }),
+    );
   }
   if (!themeDoc) {
     writes.push(repo.save('settings', { id: 'theme', value: DEFAULT_THEME_VALUE }));

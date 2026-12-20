@@ -7,20 +7,23 @@ import {
   repo,
   setRepoSession,
 } from './data/repo.js';
+import { getUnlockableModules } from './registry.js';
 import { DEMO_USER, setCurrentUser } from './core/user.js';
-import { loadEnabledModules } from './core/modulesPrefs.js';
+import { loadModulesPrefs, saveModulesPrefs } from './core/modulesPrefs.js';
 import { isAuthEnabled, subscribeAuth } from './core/auth.js';
 import { initTheme, theme } from './shell/theme.js';
 import { mountShell } from './shell/shell.js';
 import { mountLoginView } from './shell/loginView.js';
 import { monito } from './core/monito.js';
 import { startTodosStore, stopTodosStore } from './core/todosStore.js';
-import { startStatsStore, stopStatsStore } from './core/progression.js';
+import { initStatsStore, resetStatsToLevel1, stopStatsStore } from './core/progression.js';
 import { quickTodoModal } from './ui/quickTodoModal.js';
 import { petMenu } from './ui/petMenu.js';
+import { petUnlockToast } from './ui/petUnlockToast.js';
 
 const root = document.querySelector('#app');
 let teardown = null;
+let activeShell = null;
 let bootSeq = 0;
 
 function showLoader() {
@@ -30,11 +33,42 @@ function showLoader() {
 function clearCurrentView() {
   teardown?.();
   teardown = null;
+  activeShell = null;
   quickTodoModal.destroy();
   petMenu.destroy();
+  petUnlockToast.destroy();
   stopTodosStore();
   stopStatsStore();
 }
+
+// Helper global seguro para pruebas: reinicia únicamente al usuario activo a Nivel 1 (xp: 0)
+// y resetea el estado de desbloqueo/activación de módulos con unlockLevel (como 'store').
+// No se ejecuta automáticamente al iniciar la app.
+window.lighterResetToLevel1 = async function lighterResetToLevel1() {
+  if (!activeShell) {
+    console.warn('[Lighter] No hay una sesión activa para reiniciar.');
+    return null;
+  }
+
+  const gatedIds = new Set(getUnlockableModules().map((cfg) => cfg.id));
+  const stats = await resetStatsToLevel1();
+  const current = activeShell.getModulesState();
+  const nextEnabled = current.enabled.filter((id) => !gatedIds.has(id));
+  const nextUnlocked = current.unlocked.filter((id) => !gatedIds.has(id));
+
+  const saved = await saveModulesPrefs(
+    repo,
+    { enabled: nextEnabled, unlocked: nextUnlocked },
+    { level: 1 },
+  );
+  await activeShell.syncModules({
+    enabled: saved.enabled,
+    unlocked: saved.unlocked,
+    level: 1,
+  });
+
+  return { stats, enabled: saved.enabled, unlocked: saved.unlocked };
+};
 
 async function mountAppForUser(baseUser, useFirebase) {
   const seq = ++bootSeq;
@@ -47,22 +81,32 @@ async function mountAppForUser(baseUser, useFirebase) {
   await initTheme();
   if (seq !== bootSeq) return;
 
-  const enabledModules = await loadEnabledModules(repo, baseUser.enabledModules ?? DEFAULT_ENABLED_MODULES);
+  const initialStats = await initStatsStore();
+  if (seq !== bootSeq) return;
+
+  const { enabled: enabledModules, unlocked: unlockedModules } = await loadModulesPrefs(
+    repo,
+    baseUser.enabledModules ?? DEFAULT_ENABLED_MODULES,
+    { level: initialStats.level },
+  );
   if (seq !== bootSeq) return;
 
   const user = { ...baseUser, enabledModules };
   setCurrentUser(user);
 
   startTodosStore();
-  startStatsStore();
 
   const ctx = { repo, user, theme, monito };
-  const shell = await mountShell(root, ctx);
+  const shell = await mountShell(root, ctx, { unlockedModules });
   if (seq !== bootSeq) {
     shell.unmount();
     return;
   }
-  teardown = () => shell.unmount();
+  activeShell = shell;
+  teardown = () => {
+    shell.unmount();
+    if (activeShell === shell) activeShell = null;
+  };
 }
 
 async function boot() {

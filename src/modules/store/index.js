@@ -1,4 +1,3 @@
-﻿import { createPlaceholder } from '../placeholder.js';
+import { createPlaceholder } from '../placeholder.js';
 
-export default createPlaceholder({ id: 'store', title: 'Store' });
-
+export default createPlaceholder({ id: 'store', title: 'Tienda' });

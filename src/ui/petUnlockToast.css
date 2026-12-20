@@ -1,0 +1,69 @@
+/* Burbuja/toast ligera y no bloqueante del monito al desbloquear módulos.
+   Sin backdrop-filter; solo anima transform y opacity a 60fps. */
+.pet-unlock-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(16px + env(safe-area-inset-top));
+  z-index: 40;
+  width: min(360px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--xp);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -12px) scale(0.97);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pet-unlock-toast.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.pet-unlock-avatar {
+  flex: none;
+}
+
+.pet-unlock-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.pet-unlock-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.pet-unlock-sub {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.pet-unlock-close {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 6px;
+  color: var(--muted);
+  border-radius: var(--radius);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-unlock-toast {
+    transition-duration: 0.01s;
+  }
+}
