@@ -5,7 +5,7 @@ import { firebaseAdapter } from './firebaseAdapter.js';
 import { localAdapter } from './localAdapter.js';
 import { getCurrentUser } from '../core/user.js';
 
-export const DEFAULT_ENABLED_MODULES = ['home', 'today', 'task', 'store'];
+export const DEFAULT_ENABLED_MODULES = ['home', 'mind', 'todo', 'store'];
 export const DEFAULT_THEME_VALUE = 'negro';
 
 let activeAdapter = localAdapter;

@@ -2,7 +2,7 @@
 export const DEMO_USER = Object.freeze({
   uid: 'demo',
   displayName: 'Demo',
-  enabledModules: ['home', 'today', 'task', 'store'],
+  enabledModules: ['home', 'mind', 'todo', 'store'],
   customModules: [],
 });
 

@@ -1,0 +1,11 @@
+/* Módulo Mind: notas rápidas y pendientes posteriores a la semana actual. */
+.mind-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mind-sub {
+  font-size: 0.875rem;
+}

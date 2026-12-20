@@ -1,0 +1,147 @@
+/* Modal único reutilizable (captura rápida, edición y vista por día).
+   Sin backdrop-filter; solo anima transform y opacity. */
+.qmodal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(0 0 0 / 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.qmodal-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.qmodal {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 31;
+  max-height: 85vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 14px;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  transform: translateY(100%);
+  transition: transform 0.22s ease;
+}
+
+.qmodal.open {
+  transform: translateY(0);
+}
+
+.qmodal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.qmodal-heading-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qmodal-title {
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+
+.qmodal-pill {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.qmodal-pill[hidden] {
+  display: none;
+}
+
+.qmodal-form {
+  display: grid;
+  gap: 10px;
+}
+
+.qmodal-form input {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 12px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.qmodal-date-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qmodal-date-row input[type='date'] {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.qmodal-hint {
+  font-size: 0.8125rem;
+}
+
+.qmodal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.qmodal-day-list[hidden],
+.qmodal-form [hidden] {
+  display: none;
+}
+
+.qmodal-day-list {
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 768px) {
+  .qmodal {
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    top: 50%;
+    width: min(460px, 92vw);
+    border-bottom: 1px solid var(--border);
+    border-radius: var(--radius);
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 16px));
+    transition: transform 0.22s ease, opacity 0.2s ease;
+  }
+
+  .qmodal.open {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qmodal-backdrop,
+  .qmodal {
+    transition-duration: 0.01s;
+  }
+}

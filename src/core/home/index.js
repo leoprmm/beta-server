@@ -1,6 +1,9 @@
 import './home.css';
-import { subscribeStats, computeStreak, XP_PER_LEVEL } from '../progression.js';
-import { createTaskList, normalize, todayStr } from '../taskUi.js';
+import { getCurrentWeekDays, todayYmd } from '../dateUtils.js';
+import { computeStreak, subscribeStats, XP_PER_LEVEL } from '../progression.js';
+import { subscribeTodos } from '../todosStore.js';
+import { createTodoList } from '../../ui/todoList.js';
+import { quickTodoModal } from '../../ui/quickTodoModal.js';
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -28,8 +31,8 @@ export default {
   meta: { title: 'Home', icon: 'home' },
 
   mount(container, ctx) {
-    const { repo, monito, theme } = ctx;
-    let tasks = [];
+    const { monito, theme } = ctx;
+    let todos = [];
 
     container.innerHTML = `
       <h1>Home</h1>
@@ -44,8 +47,17 @@ export default {
         </div>
         <div class="xp-bar"><div class="xp-fill" data-role="fill"></div></div>
       </section>
-      <section class="home-today">
-        <h2>Hoy</h2>
+      <section class="home-calendar" aria-label="Semana actual">
+        <div class="home-section-head">
+          <h2>Semana</h2>
+          <span class="text-muted" data-role="week-hint">Toca un día</span>
+        </div>
+        <div class="home-calendar-strip" data-role="calendar"></div>
+      </section>
+      <section class="home-due">
+        <div class="home-section-head">
+          <h2>Hoy</h2>
+        </div>
         <div data-role="list"></div>
       </section>
       <section class="card home-themes">
@@ -56,6 +68,7 @@ export default {
     const q = (r) => container.querySelector(`[data-role="${r}"]`);
     const bubble = q('bubble');
     const monitoBtn = q('monito');
+    const calendarEl = q('calendar');
     const themesEl = q('themes');
 
     // --- Monito ---
@@ -67,8 +80,8 @@ export default {
     }
 
     function contextPhrase() {
-      const pending = tasks.filter((t) => !t.completed).length;
-      const streak = computeStreak(tasks);
+      const pending = todos.filter((t) => !t.done).length;
+      const streak = computeStreak(todos);
       const pool = ['idle'];
       if (!pending) pool.push('noPending', 'noPending');
       if (streak >= 2) pool.push('streak', 'streak');
@@ -95,7 +108,8 @@ export default {
       themesEl.append(b);
       return b;
     });
-    const syncThemes = () => themeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === theme.get())));
+    const syncThemes = () =>
+      themeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === theme.get())));
     const onThemeClick = (e) => {
       const b = e.target.closest('[data-theme]');
       if (b) theme.set(b.dataset.theme);
@@ -104,34 +118,79 @@ export default {
     document.addEventListener('themechange', syncThemes);
     syncThemes();
 
-    // --- Hoy: lee pendientes y reminders de "tasks" ---
-    const list = createTaskList(q('list'), {
-      repo,
-      onToggle: (_item, res) => {
-        if (!res.undone) speak(monito.say('taskComplete'));
-      },
+    // --- Reacción del monito al completar ---
+    const handleToggle = (_item, res) => {
+      if (!res.undone) speak(monito.say('todoComplete'));
+    };
+
+    // --- Tira semanal (7 días de la semana actual) ---
+    const onCalendarClick = (e) => {
+      const btn = e.target.closest('[data-ymd]');
+      if (!btn) return;
+      quickTodoModal.openDay(btn.dataset.ymd, { opener: btn, onToggle: handleToggle });
+    };
+    calendarEl.addEventListener('click', onCalendarClick);
+
+    function renderCalendar() {
+      const days = getCurrentWeekDays();
+      const pendingByDay = new Map();
+      const doneByDay = new Map();
+      for (const t of todos) {
+        if (!t.dueDate) continue;
+        if (t.done) doneByDay.set(t.dueDate, (doneByDay.get(t.dueDate) ?? 0) + 1);
+        else pendingByDay.set(t.dueDate, (pendingByDay.get(t.dueDate) ?? 0) + 1);
+      }
+
+      calendarEl.replaceChildren(
+        ...days.map((d) => {
+          const pendingCount = pendingByDay.get(d.ymd) ?? 0;
+          const doneCount = doneByDay.get(d.ymd) ?? 0;
+          const cls = [
+            'home-day-btn',
+            d.isToday ? 'is-today' : '',
+            pendingCount > 0 ? 'has-pending' : doneCount > 0 ? 'has-only-done' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          const btn = el('button', cls);
+          btn.type = 'button';
+          btn.dataset.ymd = d.ymd;
+          btn.setAttribute(
+            'aria-label',
+            `${d.longLabel} ${d.dayNum}${pendingCount ? `, ${pendingCount} pendiente${pendingCount > 1 ? 's' : ''}` : ''}`,
+          );
+          if (d.isToday) btn.setAttribute('aria-current', 'date');
+          btn.append(
+            el('span', 'home-day-name', d.shortLabel),
+            el('span', 'home-day-num', String(d.dayNum)),
+            el('span', 'home-day-dot'),
+          );
+          return btn;
+        }),
+      );
+    }
+
+    // --- Hoy: solo !done && dueDate !== null && dueDate <= hoy (notas jamás aparecen aquí) ---
+    const list = createTodoList(q('list'), {
+      hideDate: true,
+      showNoteBadge: false,
+      onToggle: handleToggle,
+      onEdit: (item, opener) => quickTodoModal.openEdit(item, { opener }),
     });
 
-    function renderToday() {
-      const today = todayStr();
-      const active = tasks.filter((t) => !t.completed);
-      // Vencidos y de hoy primero, luego los próximos; máximo 3.
-      const pending = active
-        .filter((t) => t.kind === 'pending')
-        .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
-        .filter((t, _i, all) => (all.some((x) => x.dueDate && x.dueDate <= today) ? t.dueDate && t.dueDate <= today : true))
-        .slice(0, 3);
-      const reminders = active
-        .filter((t) => t.kind === 'reminder')
-        .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
-        .slice(0, 2);
-      list.render([{ items: [...pending, ...reminders] }], 'Nada pendiente por hoy 🎉');
+    function renderDueNow() {
+      const today = todayYmd();
+      const dueItems = todos
+        .filter((t) => !t.done && t.dueDate !== null && t.dueDate <= today)
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
+      list.render([{ items: dueItems }], 'Nada pendiente por hoy 🎉');
     }
 
     cleanup = [
-      repo.subscribe('tasks', (docs) => {
-        tasks = docs.map(normalize);
-        renderToday();
+      subscribeTodos((docs) => {
+        todos = docs;
+        renderCalendar();
+        renderDueNow();
       }),
       subscribeStats((s) => {
         q('level').textContent = s.level;
@@ -144,6 +203,7 @@ export default {
       () => monitoBtn.removeEventListener('click', onMonitoClick),
       () => monitoBtn.removeEventListener('animationend', onMonitoEnd),
       () => themesEl.removeEventListener('click', onThemeClick),
+      () => calendarEl.removeEventListener('click', onCalendarClick),
     ];
   },
 

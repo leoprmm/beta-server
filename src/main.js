@@ -14,6 +14,8 @@ import { initTheme, theme } from './shell/theme.js';
 import { mountShell } from './shell/shell.js';
 import { mountLoginView } from './shell/loginView.js';
 import { monito } from './core/monito.js';
+import { startTodosStore, stopTodosStore } from './core/todosStore.js';
+import { quickTodoModal } from './ui/quickTodoModal.js';
 
 const root = document.querySelector('#app');
 let teardown = null;
@@ -26,10 +28,13 @@ function showLoader() {
 function clearCurrentView() {
   teardown?.();
   teardown = null;
+  quickTodoModal.destroy();
+  stopTodosStore();
 }
 
 async function mountAppForUser(baseUser, useFirebase) {
   const seq = ++bootSeq;
+  stopTodosStore();
   setRepoSession({ uid: baseUser.uid, useFirebase });
   await ensureUserDefaults();
   if (seq !== bootSeq) return;
@@ -42,6 +47,8 @@ async function mountAppForUser(baseUser, useFirebase) {
 
   const user = { ...baseUser, enabledModules };
   setCurrentUser(user);
+
+  startTodosStore();
 
   const ctx = { repo, user, theme, monito };
   const shell = await mountShell(root, ctx);

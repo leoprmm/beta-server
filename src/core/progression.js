@@ -1,21 +1,22 @@
 // Progresión: XP, nivel y monedas. Solo usa repo.js (colección "stats", documento "main").
 import { repo } from '../data/repo.js';
+import { toLocalYmd } from './dateUtils.js';
 
 const COLLECTION = 'stats';
 const DOC_ID = 'main';
 export const XP_PER_LEVEL = 100;
 
-// Recompensa por tipo de ítem de la colección "tasks".
+// Recompensa por tipo de ítem en "todos" (con fecha vs nota rápida).
 export const REWARDS = {
-  pending: { xp: 25, coins: 12 },
-  reminder: { xp: 10, coins: 5 },
+  dated: { xp: 25, coins: 12 },
+  note: { xp: 10, coins: 5 },
 };
 
 export const levelFromXp = (xp) => Math.floor(xp / XP_PER_LEVEL) + 1;
 
 const DEFAULT_STATS = { id: DOC_ID, xp: 0, level: 1, coins: 0 };
 
-export const rewardFor = (kind) => REWARDS[kind] ?? REWARDS.pending;
+export const rewardForTodo = (item) => (item?.dueDate ? REWARDS.dated : REWARDS.note);
 
 export async function getStats() {
   return (await repo.get(COLLECTION, DOC_ID)) ?? { ...DEFAULT_STATS };
@@ -48,40 +49,27 @@ export function subscribeStats(fn) {
   });
 }
 
-const pad = (n) => String(n).padStart(2, '0');
-export const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-// Marca/desmarca un ítem de "tasks".
-// Completar: suma XP/monedas y las guarda en el ítem (xpAwarded/coinsAwarded).
-// Desmarcar: resta exactamente lo que se había sumado y lo regresa a pendiente.
-export async function toggleComplete(item) {
-  if (!item.completed) {
-    const r = rewardFor(item.kind);
-    const { leveledUp } = await addReward(r);
-    await repo.save('tasks', {
-      ...item,
-      completed: true,
-      xpAwarded: r.xp,
-      coinsAwarded: r.coins,
-      completedAt: Date.now(),
-    });
-    return { xp: r.xp, coins: r.coins, leveledUp, undone: false };
-  }
-
-  const xp = item.xpAwarded ?? 0;
-  const coins = item.coinsAwarded ?? 0;
-  if (xp || coins) await addReward({ xp: -xp, coins: -coins });
-  await repo.save('tasks', { ...item, completed: false, xpAwarded: 0, coinsAwarded: 0, completedAt: null });
-  return { xp: -xp, coins: -coins, leveledUp: false, undone: true };
+// Calcula el monto exacto a revertir de un todo que ya otorgó recompensa.
+export function awardedAmountOf(item) {
+  if (!item?.xpAwarded) return { xp: 0, coins: 0 };
+  const base = rewardForTodo(item);
+  return {
+    xp: typeof item.rewardedXp === 'number' && item.rewardedXp > 0 ? item.rewardedXp : base.xp,
+    coins: typeof item.rewardedCoins === 'number' && item.rewardedCoins > 0 ? item.rewardedCoins : base.coins,
+  };
 }
 
-// Días consecutivos (terminando hoy o ayer) con al menos un ítem completado.
-export function computeStreak(tasks, now = new Date()) {
-  const days = new Set(tasks.filter((t) => t.completed && t.completedAt).map((t) => ymd(new Date(t.completedAt))));
+// Días consecutivos (terminando hoy o ayer en hora local) con al menos un todo completado.
+export function computeStreak(todos, now = new Date()) {
+  const days = new Set(
+    todos
+      .filter((t) => t.done && t.completedAt)
+      .map((t) => toLocalYmd(new Date(t.completedAt))),
+  );
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (!days.has(ymd(d))) d.setDate(d.getDate() - 1);
+  if (!days.has(toLocalYmd(d))) d.setDate(d.getDate() - 1);
   let n = 0;
-  while (days.has(ymd(d))) {
+  while (days.has(toLocalYmd(d))) {
     n++;
     d.setDate(d.getDate() - 1);
   }
