@@ -4,7 +4,13 @@ import { iconSvg, PLUS_ICON } from './icons.js';
 import { getUnlockableModules, isModuleLocked, loadModule } from '../registry.js';
 import { sanitize, sanitizeUnlocked, saveModulesPrefs } from '../core/modulesPrefs.js';
 import { getCachedStats, subscribeStats } from '../core/progression.js';
-import { isAuthEnabled, logout } from '../core/auth.js';
+import {
+  changeUserPassword,
+  isAuthEnabled,
+  logout,
+  updateUserDisplayName,
+} from '../core/auth.js';
+import { getCurrentUser } from '../core/user.js';
 import { quickTodoModal } from '../ui/quickTodoModal.js';
 import { petMenu } from '../ui/petMenu.js';
 import { petUnlockToast } from '../ui/petUnlockToast.js';
@@ -17,6 +23,13 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
   let unmounted = false;
 
   ctx.user.enabledModules = enabled;
+
+  petMenu.configure({
+    getUser: getCurrentUser,
+    onUpdateName: updateUserDisplayName,
+    onChangePassword: changeUserPassword,
+    onLogout: isAuthEnabled ? logout : null,
+  });
 
   root.innerHTML = `
     <div class="shell">
@@ -79,8 +92,6 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
   const panel = createModulesPanel({
     getEnabled: () => enabled,
     getLevel: () => currentLevel,
-    userEmail: ctx.user.email ?? '',
-    onLogout: isAuthEnabled ? logout : null,
     async onToggle(id, on) {
       if (on && isModuleLocked(id, currentLevel)) return;
       const candidate = on ? [...enabled, id] : enabled.filter((x) => x !== id);
