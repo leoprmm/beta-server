@@ -1,13 +1,10 @@
-// Helpers de autenticación y perfil con Firebase Auth + repo.js (users/{uid}).
+// Helpers de autenticación privada (Correo o Usuario + Contraseña), rol admin y perfil.
 // Ningún módulo de features importa esto directamente; lo consume el shell/arranque.
 import {
-  createUserWithEmailAndPassword,
   EmailAuthProvider,
-  GoogleAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   updatePassword,
   updateProfile,
@@ -17,32 +14,50 @@ import { repo } from '../data/repo.js';
 import { getCurrentUser, setCurrentUser } from './user.js';
 
 export const isAuthEnabled = isFirebaseConfigured && Boolean(auth);
-export const MAX_DISPLAY_NAME = 24;
+export const ADMIN_EMAILS = ['leoprzdelacrz@gmail.com'];
+export const MIN_USERNAME_LENGTH = 3;
+export const MAX_USERNAME_LENGTH = 20;
 export const MIN_PASSWORD_LENGTH = 6;
 
-const googleProvider = new GoogleAuthProvider();
-const pendingDisplayNames = new Map();
+const USERNAME_RE = /^[a-zA-Z0-9._]{3,20}$/;
 
-export function fallbackNameFromEmail(email) {
-  const prefix = String(email ?? '').trim().split('@')[0] ?? '';
-  return prefix.trim().slice(0, MAX_DISPLAY_NAME);
+export function isAdminEmail(email) {
+  return ADMIN_EMAILS.includes(String(email ?? '').trim().toLowerCase());
 }
 
-export function validateDisplayName(raw) {
+export function resolveRole(email) {
+  return isAdminEmail(email) ? 'admin' : 'user';
+}
+
+export function normalizeHandleInput(raw) {
+  return String(raw ?? '')
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase();
+}
+
+export function validateUsername(raw) {
   const clean = String(raw ?? '').trim();
-  if (!clean) return { ok: false, error: 'Escribe un nombre o apodo.' };
-  if (clean.length > MAX_DISPLAY_NAME) {
-    return { ok: false, error: `Máximo ${MAX_DISPLAY_NAME} caracteres.` };
+  if (clean.length < MIN_USERNAME_LENGTH) {
+    return { ok: false, error: `Mínimo ${MIN_USERNAME_LENGTH} caracteres.` };
   }
-  return { ok: true, value: clean };
+  if (clean.length > MAX_USERNAME_LENGTH) {
+    return { ok: false, error: `Máximo ${MAX_USERNAME_LENGTH} caracteres.` };
+  }
+  if (!USERNAME_RE.test(clean)) {
+    return { ok: false, error: 'Solo letras, números, "." y "_" (sin espacios).' };
+  }
+  return { ok: true, value: clean, lower: clean.toLowerCase() };
 }
 
-export function consumePendingDisplayName(email) {
-  const key = String(email ?? '').trim().toLowerCase();
-  if (!key || !pendingDisplayNames.has(key)) return null;
-  const val = pendingDisplayNames.get(key);
-  pendingDisplayNames.delete(key);
-  return val;
+export function sanitizeUsernameBase(emailOrFallback) {
+  const raw = String(emailOrFallback ?? '').trim();
+  const prefix = raw.includes('@') ? raw.split('@')[0] : raw;
+  let cleaned = prefix.replace(/[^a-zA-Z0-9._]/g, '').slice(0, MAX_USERNAME_LENGTH);
+  if (cleaned.length < MIN_USERNAME_LENGTH) {
+    cleaned = `${cleaned || 'user'}000`.slice(0, Math.max(MIN_USERNAME_LENGTH, cleaned.length));
+  }
+  return cleaned;
 }
 
 export function hasPasswordProvider(fbUser = auth?.currentUser) {
@@ -58,43 +73,31 @@ export function subscribeAuth(callback) {
   return onAuthStateChanged(auth, callback);
 }
 
-export async function loginWithEmail(email, password) {
-  if (!isAuthEnabled) throw new Error('Firebase Auth no está configurado');
-  return signInWithEmailAndPassword(auth, email.trim(), password);
+function invalidCredentialsError() {
+  const err = new Error('Usuario, correo o contraseña incorrectos.');
+  err.code = 'auth/invalid-credential';
+  return err;
 }
 
-export async function registerWithEmail(email, password, rawDisplayName = '') {
+// Inicia sesión con correo electrónico o con nombre de usuario único (resolviendo usernames/{handle}).
+export async function loginWithIdentifier(identifier, password) {
   if (!isAuthEnabled) throw new Error('Firebase Auth no está configurado');
-  const cleanEmail = String(email ?? '').trim();
-  const trimmedName = String(rawDisplayName ?? '').trim();
-  if (trimmedName.length > MAX_DISPLAY_NAME) {
-    throw new Error(`El nombre debe tener máximo ${MAX_DISPLAY_NAME} caracteres.`);
-  }
-  if (String(password ?? '').length < MIN_PASSWORD_LENGTH) {
-    throw new Error(`La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`);
+  const raw = String(identifier ?? '').trim();
+  if (!raw || !password) throw invalidCredentialsError();
+
+  // Si contiene '@' después del primer carácter es correo; si no (o empieza con '@') es usuario.
+  const isEmail = raw.indexOf('@') > 0;
+  let email = raw;
+
+  if (!isEmail) {
+    const handle = normalizeHandleInput(raw);
+    if (!USERNAME_RE.test(handle)) throw invalidCredentialsError();
+    const record = await repo.lookupUsername(handle);
+    if (!record?.email) throw invalidCredentialsError();
+    email = record.email;
   }
 
-  const finalName = trimmedName || fallbackNameFromEmail(cleanEmail);
-  const emailKey = cleanEmail.toLowerCase();
-  if (finalName) pendingDisplayNames.set(emailKey, finalName);
-
-  try {
-    const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-    if (finalName) {
-      await updateProfile(cred.user, { displayName: finalName }).catch((err) => {
-        console.error('[auth] error al guardar displayName en Auth:', err);
-      });
-    }
-    return cred;
-  } catch (err) {
-    pendingDisplayNames.delete(emailKey);
-    throw err;
-  }
-}
-
-export async function loginWithGoogle() {
-  if (!isAuthEnabled) throw new Error('Firebase Auth no está configurado');
-  return signInWithPopup(auth, googleProvider);
+  return signInWithEmailAndPassword(auth, email, password);
 }
 
 export async function logout() {
@@ -102,36 +105,103 @@ export async function logout() {
   await signOut(auth);
 }
 
-// Actualiza el nombre/apodo de forma optimista en memoria y persiste en Firebase Auth + users/{uid}.
-export async function updateUserDisplayName(rawName) {
-  const check = validateDisplayName(rawName);
-  if (!check.ok) throw new Error(check.error);
+// Lee o inicializa users/{uid}, asignando username único provisional en el primer acceso y sincronizando rol.
+export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
+  const role = resolveRole(email);
+  const isAdmin = role === 'admin';
+  const existing = await repo.getProfile().catch(() => null);
 
-  const nextName = check.value;
-  const prevUser = getCurrentUser();
-  const prevName = prevUser?.displayName ?? '';
-
-  const nextUser = { ...prevUser, displayName: nextName };
-  setCurrentUser(nextUser);
-  window.dispatchEvent(new CustomEvent('lighter:user-updated', { detail: { displayName: nextName } }));
-
-  try {
-    const writes = [repo.saveProfile({ displayName: nextName })];
-    if (isAuthEnabled && auth?.currentUser) {
-      writes.push(updateProfile(auth.currentUser, { displayName: nextName }));
+  if (!existing?.username) {
+    const base = sanitizeUsernameBase(displayName || email || 'usuario');
+    const claimed = await repo.claimInitialUsername({ email, base, role });
+    if (isAuthEnabled && auth?.currentUser && auth.currentUser.displayName !== claimed.username) {
+      updateProfile(auth.currentUser, { displayName: claimed.username }).catch((err) => {
+        console.error('[auth] error al sincronizar displayName inicial:', err);
+      });
     }
-    await Promise.all(writes);
-    return nextName;
-  } catch (err) {
-    console.error('[auth] error al actualizar nombre, revirtiendo:', err);
-    setCurrentUser({ ...getCurrentUser(), displayName: prevName });
-    window.dispatchEvent(new CustomEvent('lighter:user-updated', { detail: { displayName: prevName } }));
-    throw new Error('No se pudo guardar el nombre. Inténtalo de nuevo.');
+    return {
+      username: claimed.username,
+      usernameLower: claimed.usernameLower,
+      displayName: claimed.username,
+      role,
+      isAdmin,
+    };
   }
+
+  const username = String(existing.username).trim();
+  const usernameLower = String(existing.usernameLower || username).toLowerCase();
+
+  if (existing.role !== role || existing.usernameLower !== usernameLower || (email && existing.email !== email)) {
+    await repo
+      .saveProfile({
+        username,
+        usernameLower,
+        displayName: username,
+        email: email || existing.email || '',
+        role,
+      })
+      .catch((err) => {
+        console.error('[auth] error al sincronizar rol/perfil:', err);
+      });
+  }
+
+  return {
+    username,
+    usernameLower,
+    displayName: username,
+    role,
+    isAdmin,
+  };
 }
 
-// Cambia la contraseña previa reautenticación con EmailAuthProvider (solo cuentas con proveedor 'password').
-export async function changeUserPassword(currentPassword, newPassword) {
+// Cambia el nombre de usuario único de forma atómica (runTransaction en Firestore) + Auth displayName.
+export async function updateUsername(rawUsername) {
+  const check = validateUsername(rawUsername);
+  if (!check.ok) throw new Error(check.error);
+
+  const prevUser = getCurrentUser();
+  const oldLower = String(prevUser?.usernameLower || prevUser?.username || '').toLowerCase();
+  const email = prevUser?.email || auth?.currentUser?.email || '';
+
+  try {
+    await repo.changeUsername({
+      email,
+      oldLower,
+      newUsername: check.value,
+      newLower: check.lower,
+    });
+  } catch (err) {
+    if (err?.code === 'username/taken') {
+      throw new Error('Ese usuario ya está en uso');
+    }
+    console.error('[auth] error al actualizar nombre de usuario:', err);
+    throw new Error('No se pudo actualizar el usuario. Inténtalo de nuevo.');
+  }
+
+  const nextUser = {
+    ...prevUser,
+    username: check.value,
+    usernameLower: check.lower,
+    displayName: check.value,
+  };
+  setCurrentUser(nextUser);
+  window.dispatchEvent(
+    new CustomEvent('lighter:user-updated', {
+      detail: { username: check.value, displayName: check.value },
+    }),
+  );
+
+  if (isAuthEnabled && auth?.currentUser) {
+    updateProfile(auth.currentUser, { displayName: check.value }).catch((err) => {
+      console.error('[auth] error al actualizar displayName en Auth:', err);
+    });
+  }
+
+  return check.value;
+}
+
+// Cambia la contraseña previa reautenticación con EmailAuthProvider.
+export async function changePassword(currentPassword, newPassword) {
   const fbUser = auth?.currentUser;
   if (!hasPasswordProvider(fbUser)) {
     throw new Error('Tu cuenta no usa contraseña de correo.');
@@ -161,15 +231,11 @@ export function authErrorMessage(err, context = 'login') {
   switch (code) {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
+    case 'auth/user-not-found':
+    case 'auth/invalid-email':
       return context === 'password'
         ? 'La contraseña actual es incorrecta.'
-        : 'Correo o contraseña incorrectos.';
-    case 'auth/user-not-found':
-      return 'No encontramos una cuenta con ese correo.';
-    case 'auth/invalid-email':
-      return 'Ingresa un correo electrónico válido.';
-    case 'auth/email-already-in-use':
-      return 'Ese correo ya está registrado.';
+        : 'Usuario, correo o contraseña incorrectos.';
     case 'auth/weak-password':
       return `La contraseña es muy débil (mínimo ${MIN_PASSWORD_LENGTH} caracteres).`;
     case 'auth/requires-recent-login':
@@ -180,17 +246,10 @@ export function authErrorMessage(err, context = 'login') {
       return 'Demasiados intentos. Espera un momento e inténtalo de nuevo.';
     case 'auth/network-request-failed':
       return 'Sin conexión a internet. Revisa tu red e inténtalo de nuevo.';
-    case 'auth/popup-closed-by-user':
-    case 'auth/cancelled-popup-request':
-      return 'Se canceló el inicio de sesión con Google.';
-    case 'auth/popup-blocked':
-      return 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes e inténtalo de nuevo.';
     default:
       if (err?.message && !code) return err.message;
       return context === 'password'
         ? 'No se pudo actualizar la contraseña.'
-        : context === 'register'
-          ? 'No se pudo crear la cuenta. Inténtalo de nuevo.'
-          : 'No se pudo iniciar sesión. Inténtalo de nuevo.';
+        : 'No se pudo iniciar sesión. Inténtalo de nuevo.';
   }
 }

@@ -1,8 +1,12 @@
 // Usuario local demo mientras se conecta Firebase.
 export const DEMO_USER = Object.freeze({
   uid: 'demo',
-  displayName: '',
+  username: 'demo',
+  usernameLower: 'demo',
+  displayName: 'demo',
   email: '',
+  role: 'user',
+  isAdmin: false,
   canChangePassword: false,
   enabledModules: ['home', 'mind', 'todo'],
   customModules: [],

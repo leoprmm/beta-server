@@ -48,6 +48,20 @@ export async function ensureUserDefaults() {
 }
 
 export const repo = {
+  // Permite resolver usernames/{handle} incluso antes de iniciar sesión cuando Firebase está activo.
+  async lookupUsername(handleLower) {
+    const adapter = isFirebaseConfigured && db ? firebaseAdapter : localAdapter;
+    return adapter.lookupUsername(handleLower);
+  },
+
+  async claimInitialUsername(payload) {
+    return activeAdapter.claimInitialUsername(uidOf(), payload);
+  },
+
+  async changeUsername(payload) {
+    return activeAdapter.changeUsername(uidOf(), payload);
+  },
+
   async getProfile() {
     return activeAdapter.getProfile(uidOf());
   },

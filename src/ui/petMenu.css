@@ -283,6 +283,28 @@
   font-size: 0.8125rem;
 }
 
+.pet-account-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pet-admin-badge {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--xp);
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--xp);
+  letter-spacing: 0.02em;
+}
+
+.pet-account-hint {
+  font-size: 0.75rem;
+}
+
 .pet-account-email {
   padding: 10px 12px;
   background: var(--bg);

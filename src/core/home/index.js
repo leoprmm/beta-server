@@ -79,7 +79,10 @@ export default {
       bubble.classList.add('pop');
     }
 
-    const currentDisplayName = () => getCurrentUser()?.displayName ?? '';
+    const currentUsername = () => {
+      const u = getCurrentUser();
+      return u?.username || u?.displayName || '';
+    };
 
     const onMonitoClick = () => {
       monitoBtn.classList.remove('bounce');
@@ -87,7 +90,7 @@ export default {
       monitoBtn.classList.add('bounce');
       speak(
         getPetTapMessage({
-          displayName: currentDisplayName(),
+          username: currentUsername(),
           todos,
           streak: computeStreak(todos),
           monito,
@@ -104,7 +107,7 @@ export default {
     const onMonitoEnd = () => monitoBtn.classList.remove('bounce');
     monitoBtn.addEventListener('click', onMonitoClick);
     monitoBtn.addEventListener('animationend', onMonitoEnd);
-    speak(getPetGreeting({ displayName: currentDisplayName(), todos }));
+    speak(getPetGreeting({ username: currentUsername(), todos }));
 
     // --- Reacción del monito al completar ---
     const handleToggle = (_item, res) => {
@@ -187,7 +190,7 @@ export default {
     window.addEventListener('lighter:module-unlocked', onModuleUnlocked);
 
     const onUserUpdated = () => {
-      speak(getPetGreeting({ displayName: currentDisplayName(), todos }));
+      speak(getPetGreeting({ username: currentUsername(), todos }));
     };
     window.addEventListener('lighter:user-updated', onUserUpdated);
 
@@ -196,7 +199,7 @@ export default {
         todos = docs;
         if (!hydratedGreeting && isTodosLoaded()) {
           hydratedGreeting = true;
-          speak(getPetGreeting({ displayName: currentDisplayName(), todos }));
+          speak(getPetGreeting({ username: currentUsername(), todos }));
         }
         renderCalendar();
         renderDueNow();

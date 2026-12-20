@@ -1,11 +1,13 @@
 // Adaptador asíncrono sobre localStorage.
-// Simula users/{uid}/{coleccion}/{id}. Solo repo.js debe importarlo.
+// Simula users/{uid}/{coleccion}/{id}, users/{uid} y usernames/{handleLower}. Solo repo.js debe importarlo.
 
 export const SCHEMA_VERSION = 1;
 const ROOT = 'beta';
 
 const prefix = (uid, col) => `${ROOT}:users/${uid}/${col}/`;
 const key = (uid, col, id) => prefix(uid, col) + id;
+const profileKey = (uid) => `${ROOT}:users/${uid}`;
+const usernameKey = (handleLower) => `${ROOT}:usernames/${handleLower}`;
 const listeners = new Map(); // "uid/col" -> Set<fn>
 
 function read(k) {
@@ -29,9 +31,71 @@ async function notify(uid, col) {
   set.forEach((fn) => fn(docs));
 }
 
-const profileKey = (uid) => `${ROOT}:users/${uid}`;
+function usernameTakenError() {
+  const err = new Error('Ese usuario ya está en uso');
+  err.code = 'username/taken';
+  return err;
+}
+
+function buildCandidateHandle(base, attempt) {
+  if (attempt === 0) return base;
+  const suffix = attempt <= 20 ? String(attempt + 1) : Math.random().toString(36).slice(2, 6);
+  const maxBase = Math.max(1, 20 - suffix.length);
+  return `${base.slice(0, maxBase)}${suffix}`;
+}
 
 export const localAdapter = {
+  async lookupUsername(handleLower) {
+    return read(usernameKey(handleLower));
+  },
+
+  async claimInitialUsername(uid, { email = '', base, role = 'user' }) {
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const candidate = buildCandidateHandle(base, attempt);
+      const lower = candidate.toLowerCase();
+      const existing = read(usernameKey(lower));
+      if (existing && existing.uid !== uid) continue;
+
+      const now = Date.now();
+      localStorage.setItem(
+        usernameKey(lower),
+        JSON.stringify({ email, uid, schemaVersion: SCHEMA_VERSION, updatedAt: now }),
+      );
+      return this.saveProfile(uid, {
+        username: candidate,
+        usernameLower: lower,
+        displayName: candidate,
+        email,
+        role,
+      });
+    }
+    throw new Error('No se pudo asignar un nombre de usuario disponible.');
+  },
+
+  async changeUsername(uid, { email = '', oldLower = '', newUsername, newLower }) {
+    const existing = read(usernameKey(newLower));
+    if (existing && existing.uid !== uid) {
+      throw usernameTakenError();
+    }
+
+    const now = Date.now();
+    localStorage.setItem(
+      usernameKey(newLower),
+      JSON.stringify({ email, uid, schemaVersion: SCHEMA_VERSION, updatedAt: now }),
+    );
+    if (oldLower && oldLower !== newLower) {
+      const prev = read(usernameKey(oldLower));
+      if (prev && prev.uid === uid) {
+        localStorage.removeItem(usernameKey(oldLower));
+      }
+    }
+    return this.saveProfile(uid, {
+      username: newUsername,
+      usernameLower: newLower,
+      displayName: newUsername,
+    });
+  },
+
   async getProfile(uid) {
     return read(profileKey(uid));
   },

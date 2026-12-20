@@ -32,17 +32,18 @@ export function getOverdueLine(displayName, overdue) {
 // Saludo natural por franja horaria local (05-11 mañana, 12-18 tarde, 19-04 noche).
 // Si no hay nombre guardado, usa fallback limpio sin espacios ni comas sueltas.
 export function getPetGreeting({
+  username = '',
   displayName = '',
   todos = [],
   now = new Date(),
   preferOverdue = false,
 } = {}) {
-  const name = cleanPetName(displayName);
+  const name = cleanPetName(username || displayName);
   const { today, overdue } = summarizeActive(todos, now);
 
   if (!name) {
     if (preferOverdue && overdue > 0) return getOverdueLine('', overdue);
-    return '¡Hola! Pícame para decirme cómo te llamas.';
+    return '¡Hola! Pícame para configurar tu usuario.';
   }
 
   if (preferOverdue && overdue > 0) {
@@ -70,27 +71,28 @@ export function getPetGreeting({
   // Noche: 19:00 - 04:59
   if (today === 0) {
     if (overdue > 0) return getOverdueLine(name, overdue);
-    return `Todo limpio por hoy, ${name}. A descansar.`;
+    return `Todo listo por hoy, ${name}.`;
   }
   return `Buenas noches, ${name}. Te ${today === 1 ? 'queda' : 'quedan'} ${today} para hoy.`;
 }
 
 // Comentario contextual corto al tocar el monito en Home.
 export function getPetTapMessage({
+  username = '',
   displayName = '',
   todos = [],
   streak = 0,
   monito = null,
   now = new Date(),
 } = {}) {
-  const name = cleanPetName(displayName);
+  const name = cleanPetName(username || displayName);
   const { today, overdue } = summarizeActive(todos, now);
 
   if (!name) {
-    return '¡Hola! Pícame para decirme cómo te llamas.';
+    return '¡Hola! Pícame para configurar tu usuario.';
   }
 
-  const pool = [getPetGreeting({ displayName: name, todos, now })];
+  const pool = [getPetGreeting({ username: name, todos, now })];
   if (overdue > 0) pool.push(getOverdueLine(name, overdue));
   if (today === 0 && overdue === 0 && monito) pool.push(monito.say('noPending'));
   if (streak >= 2 && monito) pool.push(monito.say('streak', { n: streak }));
