@@ -14,6 +14,11 @@
   --cat-on: var(--cat-leo-on);
 }
 
+[data-category='admin'] {
+  --cat-color: var(--cat-admin);
+  --cat-on: var(--cat-admin-on);
+}
+
 /* Base = móvil (< 768px) */
 .shell {
   min-height: 100vh;

@@ -324,3 +324,33 @@ export async function deleteTodo(id) {
 
   return true;
 }
+
+// Elimina en lote todos los items completados (done === true) sin revertir XP ni monedas ganadas.
+export async function clearCompletedTodos() {
+  const completed = items.filter((t) => t.done);
+  if (!completed.length) return 0;
+
+  const doneIds = completed.map((t) => t.id);
+  const doneSet = new Set(doneIds);
+
+  doneIds.forEach((id) => incPending(id));
+  items = items.filter((t) => !doneSet.has(t.id));
+  emit();
+
+  try {
+    await repo.removeMany(COLLECTION, doneIds);
+  } catch (err) {
+    console.error('[todosStore] error al limpiar hechos, revirtiendo:', err);
+    const existingIds = new Set(items.map((t) => t.id));
+    const toRestore = completed.filter((t) => !existingIds.has(t.id));
+    if (toRestore.length) {
+      items = [...items, ...toRestore];
+      emit();
+    }
+    throw err;
+  } finally {
+    doneIds.forEach((id) => decPending(id));
+  }
+
+  return completed.length;
+}

@@ -45,6 +45,7 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
 
   petMenu.configure({
     getUser: getCurrentUser,
+    getActiveModule: () => activeId || 'home',
     onUpdateUsername: updateUsername,
     onChangePassword: changePassword,
     onLogout: isAuthEnabled ? logout : null,
