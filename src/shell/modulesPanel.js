@@ -1,5 +1,6 @@
 import { listModules, MODULE_CATEGORIES } from '../registry.js';
 import { PROTECTED_ID } from '../core/modulesPrefs.js';
+import { canAccessCategory, canAccessModule } from '../core/access.js';
 import { iconSvg } from './icons.js';
 
 const CATEGORY_LABELS = Object.fromEntries(MODULE_CATEGORIES.map((c) => [c.id, c.label]));
@@ -9,8 +10,13 @@ function formatPackLabel(pack) {
 }
 
 // Panel (sheet) limpio para explorar, filtrar y activar/desactivar módulos.
-// Solo anima transform y opacity; muestra bloqueos por nivel y chips de pack dinámicos.
-export function createModulesPanel({ getEnabled, getLevel = () => 1, onToggle }) {
+// Aplica colores por categoría y oculta por completo categorías/packs privados sin permiso (ej. LEO).
+export function createModulesPanel({
+  getEnabled,
+  getLevel = () => 1,
+  getUser = () => null,
+  onToggle,
+}) {
   const backdrop = document.createElement('div');
   backdrop.className = 'sheet-backdrop';
 
@@ -37,20 +43,40 @@ export function createModulesPanel({ getEnabled, getLevel = () => 1, onToggle })
   let opener = null;
   let activeFilter = { type: 'all', value: 'all' };
 
+  function getVisibleEntries() {
+    const user = getUser();
+    return (entries ?? []).filter((entry) => canAccessModule(user, entry));
+  }
+
   function buildFilters() {
+    const user = getUser();
+    const visible = getVisibleEntries();
+    const allowedCategories = MODULE_CATEGORIES.filter((c) => canAccessCategory(user, c.id));
+
     const chips = [
-      { type: 'all', value: 'all', label: 'Todos' },
-      ...MODULE_CATEGORIES.map((c) => ({ type: 'category', value: c.id, label: c.label })),
+      { type: 'all', value: 'all', label: 'Todos', cat: 'core' },
+      ...allowedCategories.map((c) => ({
+        type: 'category',
+        value: c.id,
+        label: c.label,
+        cat: c.id,
+      })),
     ];
 
-    // Genera chips por pack dinámicamente solo si existen módulos con ese campo.
+    // Genera chips por pack dinámicamente solo para módulos accesibles con ese campo.
     const packs = new Set();
-    for (const entry of entries ?? []) {
-      if (entry.pack) packs.add(entry.pack);
+    for (const entry of visible) {
+      if (entry.pack && canAccessCategory(user, entry.pack)) packs.add(entry.pack);
     }
     for (const pack of packs) {
-      chips.push({ type: 'pack', value: pack, label: formatPackLabel(pack) });
+      chips.push({ type: 'pack', value: pack, label: formatPackLabel(pack), cat: pack });
     }
+
+    // Si el filtro activo ya no existe (por cambio de usuario/permisos), vuelve a 'Todos'.
+    const stillValid = chips.some(
+      (c) => c.type === activeFilter.type && c.value === activeFilter.value,
+    );
+    if (!stillValid) activeFilter = { type: 'all', value: 'all' };
 
     filtersEl.replaceChildren(
       ...chips.map((c) => {
@@ -60,6 +86,7 @@ export function createModulesPanel({ getEnabled, getLevel = () => 1, onToggle })
         b.textContent = c.label;
         b.dataset.filterType = c.type;
         b.dataset.filterValue = c.value;
+        b.dataset.category = c.cat;
         b.setAttribute(
           'aria-pressed',
           String(activeFilter.type === c.type && activeFilter.value === c.value),
@@ -88,7 +115,7 @@ export function createModulesPanel({ getEnabled, getLevel = () => 1, onToggle })
     if (!entries) return;
     const enabled = new Set(getEnabled());
     const level = getLevel();
-    const filtered = entries.filter(matchesFilter);
+    const filtered = getVisibleEntries().filter(matchesFilter);
 
     if (!filtered.length) {
       const empty = document.createElement('li');
@@ -106,8 +133,9 @@ export function createModulesPanel({ getEnabled, getLevel = () => 1, onToggle })
         const on = !levelLocked && enabled.has(id);
 
         li.className = `sheet-row${levelLocked ? ' is-locked' : ''}`;
+        li.dataset.category = category;
 
-        const catLabel = CATEGORY_LABELS[category] ?? 'Personal';
+        const catLabel = CATEGORY_LABELS[category] ?? formatPackLabel(category);
         const subtitle = isHome
           ? 'Inicio · siempre activo'
           : levelLocked
@@ -119,7 +147,7 @@ export function createModulesPanel({ getEnabled, getLevel = () => 1, onToggle })
         li.innerHTML = `
           ${iconSvg(module.meta.icon ?? id)}
           <div class="sheet-text">
-            <strong></strong>
+            <strong class="sheet-mod-title"></strong>
             <span class="text-muted"></span>
           </div>
           ${
@@ -128,7 +156,7 @@ export function createModulesPanel({ getEnabled, getLevel = () => 1, onToggle })
               : `<button type="button" class="switch" role="switch" data-id="${id}"></button>`
           }`;
 
-        li.querySelector('strong').textContent = module.meta.title;
+        li.querySelector('.sheet-mod-title').textContent = module.meta.title;
         li.querySelector('.text-muted').textContent = subtitle;
 
         const sw = li.querySelector('.switch');
@@ -173,6 +201,7 @@ export function createModulesPanel({ getEnabled, getLevel = () => 1, onToggle })
 
   function refresh() {
     if (!isOpen || !entries) return;
+    buildFilters();
     renderRows();
   }
 

@@ -1,9 +1,17 @@
 import { createRouter } from './router.js';
 import { createModulesPanel } from './modulesPanel.js';
 import { iconSvg, PLUS_ICON } from './icons.js';
-import { getUnlockableModules, isModuleLocked, loadModule } from '../registry.js';
+import {
+  getModuleConfig,
+  getUnlockableModules,
+  isModuleLocked,
+  loadModule,
+} from '../registry.js';
 import { sanitize, sanitizeUnlocked, saveModulesPrefs } from '../core/modulesPrefs.js';
-import { getCachedStats, subscribeStats } from '../core/progression.js';
+import { canAccessModule } from '../core/access.js';
+import { getCachedStats, subscribeStats, XP_PER_LEVEL } from '../core/progression.js';
+import { getTodos, isTodosLoaded, subscribeTodos } from '../core/todosStore.js';
+import { getPetHeaderParts } from '../core/petDialogue.js';
 import {
   changePassword,
   isAuthEnabled,
@@ -13,14 +21,29 @@ import {
 import { getCurrentUser } from '../core/user.js';
 import { quickTodoModal } from '../ui/quickTodoModal.js';
 import { petMenu } from '../ui/petMenu.js';
-import { petUnlockToast } from '../ui/petUnlockToast.js';
+import { formatUnlockMessage, petUnlockToast } from '../ui/petUnlockToast.js';
+
+const CORNER_MONITO = `
+<svg class="pet-corner-svg" viewBox="0 0 100 100" width="36" height="36" aria-hidden="true">
+  <circle cx="14" cy="52" r="12" fill="#8b5a2b"/><circle cx="14" cy="52" r="6" fill="#f1d3a5"/>
+  <circle cx="86" cy="52" r="12" fill="#8b5a2b"/><circle cx="86" cy="52" r="6" fill="#f1d3a5"/>
+  <circle cx="50" cy="48" r="38" fill="#8b5a2b"/>
+  <ellipse cx="50" cy="58" rx="27" ry="23" fill="#f1d3a5"/>
+  <circle cx="38" cy="45" r="5" fill="#1a1033"/><circle cx="62" cy="45" r="5" fill="#1a1033"/>
+  <circle cx="40" cy="43" r="1.6" fill="#fff"/><circle cx="64" cy="43" r="1.6" fill="#fff"/>
+  <ellipse cx="50" cy="56" rx="4" ry="3" fill="#8b5a2b"/>
+  <path d="M38 66q12 10 24 0" fill="none" stroke="#8b5a2b" stroke-width="3" stroke-linecap="round"/>
+</svg>`;
 
 export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
   let currentLevel = getCachedStats().level;
-  let enabled = sanitize(ctx.user.enabledModules, { level: currentLevel });
+  let enabled = sanitize(ctx.user.enabledModules, { level: currentLevel, user: getCurrentUser() });
   let unlocked = sanitizeUnlocked(unlockedModules);
   let activeId = null;
   let unmounted = false;
+  let todos = getTodos();
+  let commentOverride = '';
+  let commentTimer = null;
 
   ctx.user.enabledModules = enabled;
 
@@ -33,30 +56,118 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
 
   root.innerHTML = `
     <div class="shell">
+      <button
+        type="button"
+        class="pet-corner-btn"
+        data-role="pet"
+        aria-label="Abrir acciones del monito"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+        aria-controls="${petMenu.id}"
+      >${CORNER_MONITO}</button>
+
+      <header class="shell-header">
+        <div class="shell-brand-wrap">
+          <h1 class="shell-brand">Lighter</h1>
+          <span class="shell-brand-line" aria-hidden="true"></span>
+        </div>
+        <div class="shell-greeting-wrap">
+          <p class="shell-greeting" data-role="greeting"></p>
+          <p class="shell-comment text-muted" data-role="comment"></p>
+        </div>
+      </header>
+
+      <section class="shell-progress" aria-label="Progreso">
+        <strong class="shell-level">Nv <span data-role="level">1</span></strong>
+        <div class="xp-bar"><div class="xp-fill" data-role="fill"></div></div>
+        <span class="shell-progress-meta text-muted">
+          <span data-role="xp">0</span>/${XP_PER_LEVEL} · <span data-role="coins">0</span> 🪙
+        </span>
+      </section>
+
       <nav class="nav" aria-label="Módulos">
         <div class="nav-scroll" data-role="navlist"></div>
-        <button type="button" class="nav-add" data-role="add" aria-label="Gestionar módulos" aria-haspopup="dialog">
-          ${PLUS_ICON}<span class="nav-add-label">Módulos</span>
+        <button type="button" class="nav-add" data-role="add" aria-label="Agregar módulos" aria-haspopup="dialog">
+          ${PLUS_ICON}
         </button>
       </nav>
-      <div class="shell-main">
-        <main class="view" id="view"></main>
-      </div>
+
+      <main class="view" id="view"></main>
     </div>`;
 
+  const petBtn = root.querySelector('[data-role="pet"]');
+  const greetingEl = root.querySelector('[data-role="greeting"]');
+  const commentEl = root.querySelector('[data-role="comment"]');
+  const levelEl = root.querySelector('[data-role="level"]');
+  const xpEl = root.querySelector('[data-role="xp"]');
+  const coinsEl = root.querySelector('[data-role="coins"]');
+  const fillEl = root.querySelector('[data-role="fill"]');
   const navList = root.querySelector('[data-role="navlist"]');
   const addBtn = root.querySelector('[data-role="add"]');
   const view = root.querySelector('#view');
+
+  function clearCommentTimer() {
+    if (commentTimer !== null) {
+      clearTimeout(commentTimer);
+      commentTimer = null;
+    }
+  }
+
+  function renderHeaderGreeting() {
+    const user = getCurrentUser();
+    const { greeting, comment } = getPetHeaderParts({
+      username: user?.username || user?.displayName || '',
+      todos,
+    });
+    greetingEl.textContent = greeting;
+    commentEl.textContent = commentOverride || comment;
+  }
+
+  function flashHeaderComment(text, durationMs = 3600) {
+    clearCommentTimer();
+    commentOverride = text;
+    commentEl.textContent = text;
+    commentEl.classList.remove('is-pop');
+    void commentEl.offsetWidth;
+    commentEl.classList.add('is-pop');
+    commentTimer = setTimeout(() => {
+      commentOverride = '';
+      commentTimer = null;
+      if (!unmounted) renderHeaderGreeting();
+    }, durationMs);
+  }
+
+  function bouncePet() {
+    petBtn.classList.remove('bounce');
+    void petBtn.offsetWidth;
+    petBtn.classList.add('bounce');
+  }
+
+  const onPetClick = () => {
+    bouncePet();
+    petMenu.toggle({
+      trigger: petBtn,
+      getTodos,
+      isLoaded: isTodosLoaded,
+      repo: ctx.repo,
+      theme: ctx.theme,
+    });
+  };
+  const onPetEnd = () => petBtn.classList.remove('bounce');
+  petBtn.addEventListener('click', onPetClick);
+  petBtn.addEventListener('animationend', onPetEnd);
 
   async function renderNav() {
     const modules = await Promise.all(enabled.map(loadModule));
     if (unmounted) return;
     navList.replaceChildren(
       ...modules.map((m) => {
+        const cfg = getModuleConfig(m.id);
         const a = document.createElement('a');
         a.className = 'nav-item';
         a.href = `#/${m.id}`;
         a.dataset.id = m.id;
+        a.dataset.category = cfg?.category ?? 'core';
         a.innerHTML = `${iconSvg(m.meta.icon ?? m.id)}<span class="nav-label"></span>`;
         a.querySelector('.nav-label').textContent = m.meta.title;
         return a;
@@ -88,17 +199,21 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
     },
   });
 
-  // Activa/desactiva un módulo desbloqueado: persiste vía repo.js y refresca barra y ruta.
+  // Activa/desactiva un módulo accesible y desbloqueado: persiste vía repo.js y refresca barra y ruta.
   const panel = createModulesPanel({
     getEnabled: () => enabled,
     getLevel: () => currentLevel,
+    getUser: getCurrentUser,
     async onToggle(id, on) {
-      if (on && isModuleLocked(id, currentLevel)) return;
+      const user = getCurrentUser();
+      if (on && (isModuleLocked(id, currentLevel) || !canAccessModule(user, getModuleConfig(id)))) {
+        return;
+      }
       const candidate = on ? [...enabled, id] : enabled.filter((x) => x !== id);
       const saved = await saveModulesPrefs(
         ctx.repo,
         { enabled: candidate, unlocked },
-        { level: currentLevel },
+        { level: currentLevel, user },
       );
       enabled = saved.enabled;
       unlocked = saved.unlocked;
@@ -111,17 +226,21 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
   const onAddClick = () => panel.open(addBtn);
   addBtn.addEventListener('click', onAddClick);
 
-  // Desbloquea y activa automáticamente módulos cuyo unlockLevel se haya alcanzado.
+  // Desbloquea y activa automáticamente módulos cuyo unlockLevel se haya alcanzado (y sean accesibles).
   let unlockCheckChain = Promise.resolve();
   function checkLevelUnlocks(level) {
+    const user = getCurrentUser();
     const newlyUnlocked = getUnlockableModules().filter(
-      (cfg) => cfg.unlockLevel <= level && !unlocked.includes(cfg.id),
+      (cfg) =>
+        cfg.unlockLevel <= level &&
+        !unlocked.includes(cfg.id) &&
+        canAccessModule(user, cfg),
     );
     if (!newlyUnlocked.length) return;
 
     const addedIds = newlyUnlocked.map((c) => c.id);
     unlocked = sanitizeUnlocked([...unlocked, ...addedIds]);
-    enabled = sanitize([...enabled, ...addedIds], { level });
+    enabled = sanitize([...enabled, ...addedIds], { level, user });
     ctx.user.enabledModules = enabled;
 
     unlockCheckChain = unlockCheckChain
@@ -131,7 +250,7 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
         const saved = await saveModulesPrefs(
           ctx.repo,
           { enabled, unlocked },
-          { level: currentLevel },
+          { level: currentLevel, user: getCurrentUser() },
         );
         if (unmounted) return;
         enabled = saved.enabled;
@@ -149,14 +268,44 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
       });
   }
 
+  // Listeners reactivos del header (nombre actualizado, tarea completada, módulo desbloqueado)
+  const onUserUpdated = () => {
+    clearCommentTimer();
+    commentOverride = '';
+    renderHeaderGreeting();
+  };
+  const onTodoCompleted = () => {
+    flashHeaderComment(ctx.monito.say('todoComplete'), 2800);
+  };
+  // TODO(petGuide.js): Punto exacto para encadenar el tour interactivo guiado desde el monito.
+  const onModuleUnlocked = (e) => {
+    const { moduleId, level } = e?.detail ?? {};
+    if (!moduleId) return;
+    bouncePet();
+    flashHeaderComment(formatUnlockMessage(moduleId, level ?? 2), 4500);
+  };
+
+  window.addEventListener('lighter:user-updated', onUserUpdated);
+  window.addEventListener('lighter:todo-completed', onTodoCompleted);
+  window.addEventListener('lighter:module-unlocked', onModuleUnlocked);
+
   petUnlockToast.mount();
+  renderHeaderGreeting();
   await renderNav();
   await router.start();
 
-  // Suscripción reactiva al nivel del usuario (evalúa desbloqueos tanto al cargar como al subir de nivel).
+  const unsubTodos = subscribeTodos((docs) => {
+    todos = docs;
+    renderHeaderGreeting();
+  });
+
   const unsubStats = subscribeStats((stats) => {
     const prevLevel = currentLevel;
     currentLevel = stats.level;
+    levelEl.textContent = stats.level;
+    xpEl.textContent = stats.xp % XP_PER_LEVEL;
+    coinsEl.textContent = stats.coins;
+    fillEl.style.transform = `scaleX(${(stats.xp % XP_PER_LEVEL) / XP_PER_LEVEL})`;
     if (currentLevel !== prevLevel) panel.refresh();
     checkLevelUnlocks(currentLevel);
   });
@@ -164,7 +313,7 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
   async function syncModules({ enabled: nextEnabled, unlocked: nextUnlocked, level }) {
     if (typeof level === 'number') currentLevel = level;
     unlocked = sanitizeUnlocked(nextUnlocked);
-    enabled = sanitize(nextEnabled, { level: currentLevel });
+    enabled = sanitize(nextEnabled, { level: currentLevel, user: getCurrentUser() });
     ctx.user.enabledModules = enabled;
     await renderNav();
     await router.refresh();
@@ -177,13 +326,20 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
     syncModules,
     unmount() {
       unmounted = true;
+      clearCommentTimer();
+      unsubTodos();
       unsubStats();
+      window.removeEventListener('lighter:user-updated', onUserUpdated);
+      window.removeEventListener('lighter:todo-completed', onTodoCompleted);
+      window.removeEventListener('lighter:module-unlocked', onModuleUnlocked);
+      petBtn.removeEventListener('click', onPetClick);
+      petBtn.removeEventListener('animationend', onPetEnd);
+      addBtn.removeEventListener('click', onAddClick);
       router.stop();
       panel.destroy();
       quickTodoModal.destroy();
       petMenu.destroy();
       petUnlockToast.destroy();
-      addBtn.removeEventListener('click', onAddClick);
       root.replaceChildren();
     },
   };

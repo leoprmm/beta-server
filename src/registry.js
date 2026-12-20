@@ -1,7 +1,7 @@
 // Registro de módulos con carga diferida (import dinámico) y metadatos declarativos.
 // Cada módulo exporta { id, meta, mount(container, ctx), unmount() }.
 // Metadatos soportados por entrada:
-// - category: 'core' | 'entretenimiento' | 'personal'
+// - category: 'core' | 'entretenimiento' | 'leo'
 // - pack?: string (opcional, ej. 'ibel' para agrupar módulos a medida sin hardcodear en UI)
 // - unlockLevel?: number (nivel mínimo requerido para desbloquear/activar)
 // - defaultEnabled: boolean (true solo para home, mind, todo)
@@ -9,7 +9,7 @@
 export const MODULE_CATEGORIES = [
   { id: 'core', label: 'Core' },
   { id: 'entretenimiento', label: 'Entretenimiento' },
-  { id: 'personal', label: 'Personal' },
+  { id: 'leo', label: 'LEO' },
 ];
 
 const builtInModules = {
@@ -41,18 +41,18 @@ const builtInModules = {
   },
   stonks: {
     loader: () => import('./modules/stonks/index.js'),
-    category: 'personal',
+    category: 'leo',
     defaultEnabled: false,
   },
 };
 
-// Módulos custom: registerModule('id', () => import('./modules/custom/x/index.js'), { category: 'personal', pack: 'ibel' })
+// Módulos custom: registerModule('id', () => import('./modules/custom/x/index.js'), { category: 'leo', pack: 'ibel' })
 const customModules = {};
 
 const all = () => ({ ...builtInModules, ...customModules });
 
 function normalizeEntry(id, entry) {
-  const category = entry.category ?? 'personal';
+  const category = entry.category ?? 'core';
   return {
     id,
     loader: entry.loader,
