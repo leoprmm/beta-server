@@ -4,6 +4,25 @@ import { formatDateShort, todayYmd } from '../core/dateUtils.js';
 import { awardedAmountOf, rewardForTodo } from '../core/progression.js';
 import { deleteTodo, toggleTodo } from '../core/todosStore.js';
 
+const DELETE_EXIT_MS = 220;
+
+const PENCIL_ICON = `
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+  </svg>
+`;
+
+const TRASH_ICON = `
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 6h18" />
+    <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+    <path d="M10 11v6" />
+    <path d="M14 11v6" />
+  </svg>
+`;
+
 function el(tag, className, text) {
   const n = document.createElement(tag);
   if (className) n.className = className;
@@ -18,6 +37,16 @@ function actionBtn(cls, action, label) {
   return b;
 }
 
+function iconActionBtn(cls, action, label, svgMarkup) {
+  const b = el('button', `todo-icon-btn ${cls}`);
+  b.type = 'button';
+  b.dataset.action = action;
+  b.setAttribute('aria-label', label);
+  b.title = label;
+  b.innerHTML = svgMarkup;
+  return b;
+}
+
 // groups: [{ title?, items }]. Devuelve { render, destroy }.
 export function createTodoList(
   root,
@@ -28,6 +57,7 @@ export function createTodoList(
   let emptyText = '';
   let renderedOnce = false;
   const knownIds = new Set();
+  const exitingTimers = new Map();
 
   const findItem = (id) => {
     for (const g of groups) {
@@ -36,6 +66,14 @@ export function createTodoList(
     }
     return null;
   };
+
+  function setCardButtonsDisabled(li, disabled) {
+    if (!li?._refs) return;
+    const { xpBtn, editBtn, deleteBtn } = li._refs;
+    xpBtn.disabled = disabled;
+    editBtn.disabled = disabled;
+    deleteBtn.disabled = disabled;
+  }
 
   function createCard(item) {
     const li = el('li', 'card todo-item');
@@ -49,19 +87,22 @@ export function createTodoList(
     const metaEl = el('span', 'todo-meta');
 
     const xpBtn = actionBtn('btn-xp', 'toggle', '');
-    const editBtn = actionBtn('btn-edit', 'edit', 'Editar');
-    const deleteBtn = actionBtn('btn-ghost', 'delete', 'Borrar');
+    const editBtn = iconActionBtn('todo-edit-btn', 'edit', 'Editar', PENCIL_ICON);
+    const deleteBtn = iconActionBtn('todo-delete-btn', 'delete', 'Eliminar', TRASH_ICON);
     const actions = el('div', 'todo-actions');
     actions.append(xpBtn, editBtn, deleteBtn);
 
     li.append(head, metaEl, actions);
-    li._refs = { titleEl, badgeEl, metaEl, xpBtn };
+    li._refs = { titleEl, badgeEl, metaEl, xpBtn, editBtn, deleteBtn };
     return li;
   }
 
   function patchCard(li, item, today) {
     const { titleEl, badgeEl, metaEl, xpBtn } = li._refs;
+    const isExiting = exitingTimers.has(item.id);
     li.classList.toggle('is-done', item.done);
+    li.classList.toggle('todo-item--exiting', isExiting);
+    setCardButtonsDisabled(li, isExiting);
     if (titleEl.textContent !== item.title) titleEl.textContent = item.title;
     badgeEl.hidden = !(item.dueDate === null && showNoteBadge);
 
@@ -192,18 +233,58 @@ export function createTodoList(
     const f = el(
       'span',
       `float-reward${res.undone ? ' is-undo' : ''}`,
-      `${sign(res.xp)} XP · ${sign(res.coins)} 🪙${res.leveledUp ? ' · ¡Nivel!' : ''}`,
+      `${sign(res.xp)} XP · ${sign(res.coins)} ◎${res.leveledUp ? ' · ¡Nivel!' : ''}`,
     );
     f.addEventListener('animationend', () => f.remove(), { once: true });
     target.append(f);
   }
 
+  async function animateAndDelete(li, id) {
+    if (exitingTimers.has(id)) return;
+    setCardButtonsDisabled(li, true);
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced || !li) {
+      await deleteTodo(id);
+      return;
+    }
+
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      const entry = exitingTimers.get(id);
+      if (entry) {
+        clearTimeout(entry.timer);
+        exitingTimers.delete(id);
+      }
+      li.removeEventListener('transitionend', onEnd);
+      deleteTodo(id);
+    };
+
+    const onEnd = (ev) => {
+      if (ev.target === li && (ev.propertyName === 'opacity' || ev.propertyName === 'transform')) {
+        finish();
+      }
+    };
+
+    const timer = setTimeout(finish, DELETE_EXIT_MS + 30);
+    exitingTimers.set(id, { timer, finish });
+    li.addEventListener('transitionend', onEnd);
+    li.classList.remove('is-entering');
+    li.classList.add('todo-item--exiting');
+  }
+
   async function onClick(e) {
     const btn = e.target.closest('[data-action]');
-    if (!btn) return;
-    const id = btn.closest('[data-id]')?.dataset.id;
+    if (!btn || btn.disabled) return;
+    const li = btn.closest('li.todo-item[data-id]');
+    const id = li?.dataset.id;
     const item = id && findItem(id);
-    if (!item) return;
+    if (!item || exitingTimers.has(id)) return;
 
     const action = btn.dataset.action;
     if (action === 'toggle') {
@@ -215,7 +296,7 @@ export function createTodoList(
     } else if (action === 'edit') {
       onEdit?.(item, btn);
     } else if (action === 'delete') {
-      await deleteTodo(id);
+      await animateAndDelete(li, id);
     }
   }
 
@@ -225,6 +306,10 @@ export function createTodoList(
     render,
     destroy() {
       root.removeEventListener('click', onClick);
+      for (const entry of exitingTimers.values()) {
+        entry.finish();
+      }
+      exitingTimers.clear();
       knownIds.clear();
       renderedOnce = false;
       root.replaceChildren();

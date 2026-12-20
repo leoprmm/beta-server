@@ -100,6 +100,7 @@ async function mountAppForUser(baseUser, useFirebase) {
     role: profile.role,
     isAdmin: profile.isAdmin,
     allowedPacks: profile.allowedPacks,
+    equippedPet: profile.equippedPet,
   };
 
   const { enabled: enabledModules, unlocked: unlockedModules } = await loadModulesPrefs(

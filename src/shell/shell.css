@@ -18,50 +18,28 @@
 .shell {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    'pet header'
-    'progress progress'
-    'main main';
+    'header'
+    'progress'
+    'main';
   align-content: start;
-  column-gap: 12px;
-  row-gap: 14px;
+  row-gap: 8px;
   padding: calc(16px + env(safe-area-inset-top)) 16px calc(108px + env(safe-area-inset-bottom));
 }
 
-/* Botón del monito en esquina superior izquierda (sin burbuja flotante) */
-.pet-corner-btn {
-  grid-area: pet;
-  align-self: start;
-  width: 50px;
-  height: 50px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: var(--shadow);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
-}
-
-.pet-corner-btn:active {
-  transform: scale(0.93);
-}
-
-.pet-corner-btn.bounce {
-  animation: pet-corner-bounce 0.34s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes pet-corner-bounce {
-  0% { transform: scale(1) rotate(0); }
-  45% { transform: scale(1.08) rotate(-5deg); }
-  100% { transform: scale(1) rotate(0); }
-}
-
-/* Header principal limpio estilo Lecono */
+/* Header principal limpio estilo Lecono + mascota de cuerpo completo arriba a la derecha */
 .shell-header {
   grid-area: header;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shell-header-copy {
+  flex: 1 1 auto;
   min-width: 0;
   display: grid;
   gap: 8px;
@@ -112,33 +90,77 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* Barra de progreso compacta (sin sprites encimados) */
+/* Mascota libre de cuerpo completo (sin marco, borde ni círculo) posada sobre el extremo derecho de la barra */
+.pet-perch-btn {
+  flex: none;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 2px 2px 0;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  line-height: 0;
+  transform-origin: bottom center;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pet-perch-svg {
+  width: auto;
+  height: 54px;
+  display: block;
+}
+
+@media (hover: hover) {
+  .pet-perch-btn:hover {
+    transform: scale(1.06);
+  }
+}
+
+.pet-perch-btn:active {
+  transform: scale(1.06);
+}
+
+.pet-perch-btn.bounce {
+  animation: pet-perch-bounce 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pet-perch-bounce {
+  0% { transform: scale(1) translateY(0); }
+  45% { transform: scale(1.06) translateY(-4px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+/* Barra de nivel minimalista abierta (sin recuadro, borde ni fondo de tarjeta) */
 .shell-progress {
   grid-area: progress;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  padding: 2px 0 10px;
+  margin-bottom: 4px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .shell-level {
   flex: none;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
 .xp-bar {
   flex: 1 1 auto;
-  min-width: 60px;
-  height: 7px;
+  min-width: 56px;
+  height: 5px;
   overflow: hidden;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: var(--border);
+  border: 0;
   border-radius: 999px;
 }
 
@@ -146,15 +168,35 @@
   height: 100%;
   width: 100%;
   background: var(--xp);
+  border-radius: 999px;
   transform-origin: left;
   transform: scaleX(0);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .shell-progress-meta {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-size: 0.8125rem;
   white-space: nowrap;
+}
+
+.shell-xp-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.shell-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.coin-icon {
+  flex: none;
+  display: block;
 }
 
 /* Contenido de la vista activa */
@@ -441,25 +483,22 @@
   transform: translateX(20px);
 }
 
-/* Desktop / Tablet (>= 768px): monito arriba-izquierda + cápsula lateral flotante estilo Lecono */
+/* Desktop / Tablet (>= 768px): cápsula lateral flotante + contenido centrado */
 @media (min-width: 768px) {
   .shell {
     grid-template-columns: 84px minmax(0, 760px);
     grid-template-areas:
-      'pet header'
+      'nav header'
       'nav progress'
       'nav main';
     justify-content: center;
     column-gap: 28px;
-    row-gap: 16px;
+    row-gap: 10px;
     padding: 28px 24px 48px;
   }
 
-  .pet-corner-btn {
-    justify-self: center;
-    width: 56px;
-    height: 56px;
-    border-radius: 18px;
+  .pet-perch-svg {
+    height: 64px;
   }
 
   .shell-brand {
@@ -628,7 +667,7 @@
   .boot-brand,
   .login-card,
   .view.view-enter,
-  .pet-corner-btn.bounce,
+  .pet-perch-btn.bounce,
   .shell-comment.is-pop {
     animation: none;
   }
@@ -637,7 +676,7 @@
   .sheet,
   .switch-knob,
   .xp-fill,
-  .pet-corner-btn,
+  .pet-perch-btn,
   .nav-item,
   .nav-add {
     transition-duration: 0.01s;

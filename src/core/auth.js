@@ -12,6 +12,7 @@ import {
 import { auth, isFirebaseConfigured } from '../data/firebase.js';
 import { repo } from '../data/repo.js';
 import { getCurrentUser, setCurrentUser } from './user.js';
+import { DEFAULT_PET_ID } from './petCatalog.js';
 
 export const isAuthEnabled = isFirebaseConfigured && Boolean(auth);
 export const ADMIN_EMAILS = ['leoprzdelacrz@gmail.com'];
@@ -111,6 +112,10 @@ export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
   const isAdmin = role === 'admin';
   const existing = await repo.getProfile().catch(() => null);
   const allowedPacks = Array.isArray(existing?.allowedPacks) ? existing.allowedPacks : [];
+  const equippedPet =
+    typeof existing?.equippedPet === 'string' && existing.equippedPet.trim()
+      ? existing.equippedPet.trim()
+      : DEFAULT_PET_ID;
 
   if (!existing?.username) {
     const base = sanitizeUsernameBase(displayName || email || 'usuario');
@@ -127,6 +132,7 @@ export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
       role,
       isAdmin,
       allowedPacks,
+      equippedPet,
     };
   }
 
@@ -154,6 +160,7 @@ export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
     role,
     isAdmin,
     allowedPacks,
+    equippedPet,
   };
 }
 
