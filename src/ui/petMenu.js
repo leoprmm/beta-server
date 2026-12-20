@@ -7,7 +7,7 @@ import { getPetGreeting } from '../core/petDialogue.js';
 
 const MENU_ID = 'pet-menu-dialog';
 const DESKTOP_MQ = '(min-width: 768px)';
-const MAX_NAME_LEN = 24;
+const MAX_USERNAME_LEN = 20;
 
 const ACTION_ICONS = {
   quick_summary:
@@ -43,6 +43,7 @@ let summaryMsg = null;
 // Sub-vista Mi cuenta
 let accountWrap = null;
 let accountEmailEl = null;
+let adminBadgeEl = null;
 let nameForm = null;
 let nameInput = null;
 let nameSubmitBtn = null;
@@ -63,8 +64,8 @@ let logoutConfirming = false;
 
 // Hooks configurados una sola vez por el shell (sin acoplar Home con auth.js).
 let accountHooks = {
-  getUser: () => ({ displayName: '', email: '', canChangePassword: false }),
-  onUpdateName: null,
+  getUser: () => ({ username: '', displayName: '', email: '', isAdmin: false, canChangePassword: false }),
+  onUpdateUsername: null,
   onChangePassword: null,
   onLogout: null,
 };
@@ -125,7 +126,7 @@ function updateGreeting() {
   const user = accountHooks.getUser?.() ?? {};
   const todos = typeof actionContext.getTodos === 'function' ? actionContext.getTodos() : [];
   greetingEl.textContent = getPetGreeting({
-    displayName: user.displayName ?? '',
+    username: user.username || user.displayName || '',
     todos,
   });
 }
@@ -250,7 +251,8 @@ function showAccountView() {
   accountWrap.hidden = false;
 
   accountEmailEl.textContent = user.email || 'Modo local (sin correo)';
-  nameInput.value = user.displayName || '';
+  adminBadgeEl.hidden = !user.isAdmin;
+  nameInput.value = user.username || user.displayName || '';
   setFieldFeedback(nameFeedbackEl, '');
 
   const canChangePass = Boolean(user.canChangePassword && accountHooks.onChangePassword);
@@ -325,11 +327,11 @@ async function onActionsClick(e) {
 
 async function onNameSubmit(e) {
   e.preventDefault();
-  if (typeof accountHooks.onUpdateName !== 'function') return;
+  if (typeof accountHooks.onUpdateUsername !== 'function') return;
   nameSubmitBtn.disabled = true;
   setFieldFeedback(nameFeedbackEl, '');
   try {
-    const saved = await accountHooks.onUpdateName(nameInput.value);
+    const saved = await accountHooks.onUpdateUsername(nameInput.value);
     nameInput.value = saved;
     setFieldFeedback(nameFeedbackEl, 'Guardado ✓', 'ok');
     updateGreeting();
@@ -412,16 +414,20 @@ function ensureMounted() {
     </div>
     <div class="pet-account" data-role="account" hidden>
       <div class="pet-account-field">
-        <span class="text-muted">Correo</span>
+        <div class="pet-account-label-row">
+          <span class="text-muted">Correo</span>
+          <span class="pet-admin-badge" data-role="admin-badge" hidden>Admin</span>
+        </div>
         <span class="pet-account-email" data-role="account-email"></span>
       </div>
       <form class="pet-account-form" data-role="name-form" novalidate>
         <label class="pet-account-field">
-          <span class="text-muted">Nombre o apodo</span>
+          <span class="text-muted">Nombre de usuario</span>
           <div class="pet-account-row">
-            <input type="text" name="displayName" maxlength="${MAX_NAME_LEN}" autocomplete="nickname" placeholder="¿Cómo te llamas?" />
+            <input type="text" name="username" minlength="3" maxlength="${MAX_USERNAME_LEN}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="tu_usuario" />
             <button type="submit" class="btn btn-sm btn-primary" data-role="name-submit">Guardar</button>
           </div>
+          <span class="pet-account-hint text-muted">3–20 caracteres · letras, números, . y _</span>
         </label>
         <p class="pet-account-feedback" data-role="name-feedback" role="status" aria-live="polite" hidden></p>
       </form>
@@ -453,8 +459,9 @@ function ensureMounted() {
 
   accountWrap = panel.querySelector('[data-role="account"]');
   accountEmailEl = panel.querySelector('[data-role="account-email"]');
+  adminBadgeEl = panel.querySelector('[data-role="admin-badge"]');
   nameForm = panel.querySelector('[data-role="name-form"]');
-  nameInput = nameForm.elements.displayName;
+  nameInput = nameForm.elements.username;
   nameSubmitBtn = panel.querySelector('[data-role="name-submit"]');
   nameFeedbackEl = panel.querySelector('[data-role="name-feedback"]');
   passwordBox = panel.querySelector('[data-role="password-box"]');

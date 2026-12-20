@@ -407,12 +407,6 @@
   line-height: 1.2;
 }
 
-.login-modes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
 .login-form {
   display: grid;
   gap: 12px;
@@ -422,10 +416,6 @@
   display: grid;
   gap: 6px;
   font-size: 0.875rem;
-}
-
-.login-field[hidden] {
-  display: none;
 }
 
 .login-field input {
@@ -449,26 +439,6 @@
 
 .login-error[hidden] {
   display: none;
-}
-
-.login-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.login-divider::before,
-.login-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-
-.login-google {
-  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -11,7 +11,7 @@ import { getUnlockableModules } from './registry.js';
 import { DEMO_USER, setCurrentUser } from './core/user.js';
 import { loadModulesPrefs, saveModulesPrefs } from './core/modulesPrefs.js';
 import {
-  consumePendingDisplayName,
+  ensureUserProfile,
   hasPasswordProvider,
   isAuthEnabled,
   subscribeAuth,
@@ -86,19 +86,11 @@ async function mountAppForUser(baseUser, useFirebase) {
   await initTheme();
   if (seq !== bootSeq) return;
 
-  const [initialStats, profileDoc] = await Promise.all([
+  const [initialStats, profile] = await Promise.all([
     initStatsStore(),
-    repo.getProfile().catch(() => null),
+    ensureUserProfile({ email: baseUser.email, displayName: baseUser.displayName }),
   ]);
   if (seq !== bootSeq) return;
-
-  const pendingName = consumePendingDisplayName(baseUser.email);
-  const resolvedName = String(
-    pendingName ?? profileDoc?.displayName ?? baseUser.displayName ?? '',
-  ).trim();
-  if (pendingName && pendingName !== profileDoc?.displayName) {
-    repo.saveProfile({ displayName: pendingName }).catch(() => {});
-  }
 
   const { enabled: enabledModules, unlocked: unlockedModules } = await loadModulesPrefs(
     repo,
@@ -107,7 +99,15 @@ async function mountAppForUser(baseUser, useFirebase) {
   );
   if (seq !== bootSeq) return;
 
-  const user = { ...baseUser, displayName: resolvedName, enabledModules };
+  const user = {
+    ...baseUser,
+    username: profile.username,
+    usernameLower: profile.usernameLower,
+    displayName: profile.displayName,
+    role: profile.role,
+    isAdmin: profile.isAdmin,
+    enabledModules,
+  };
   setCurrentUser(user);
 
   startTodosStore();
@@ -151,9 +151,13 @@ async function boot() {
     showLoader();
     const user = {
       uid: fbUser.uid,
+      username: '',
+      usernameLower: '',
       displayName: fbUser.displayName || '',
       email: fbUser.email || '',
       photoURL: fbUser.photoURL || null,
+      role: 'user',
+      isAdmin: false,
       canChangePassword: hasPasswordProvider(fbUser),
       enabledModules: [...DEFAULT_ENABLED_MODULES],
       customModules: [],

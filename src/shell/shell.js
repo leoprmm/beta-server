@@ -5,10 +5,10 @@ import { getUnlockableModules, isModuleLocked, loadModule } from '../registry.js
 import { sanitize, sanitizeUnlocked, saveModulesPrefs } from '../core/modulesPrefs.js';
 import { getCachedStats, subscribeStats } from '../core/progression.js';
 import {
-  changeUserPassword,
+  changePassword,
   isAuthEnabled,
   logout,
-  updateUserDisplayName,
+  updateUsername,
 } from '../core/auth.js';
 import { getCurrentUser } from '../core/user.js';
 import { quickTodoModal } from '../ui/quickTodoModal.js';
@@ -26,8 +26,8 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
 
   petMenu.configure({
     getUser: getCurrentUser,
-    onUpdateName: updateUserDisplayName,
-    onChangePassword: changeUserPassword,
+    onUpdateUsername: updateUsername,
+    onChangePassword: changePassword,
     onLogout: isAuthEnabled ? logout : null,
   });
 
