@@ -8,7 +8,7 @@ import {
   setRepoSession,
 } from './data/repo.js';
 import { getUnlockableModules } from './registry.js';
-import { DEMO_USER, setCurrentUser } from './core/user.js';
+import { DEMO_USER, getCurrentUser, setCurrentUser } from './core/user.js';
 import { loadModulesPrefs, saveModulesPrefs } from './core/modulesPrefs.js';
 import {
   ensureUserProfile,
@@ -64,7 +64,7 @@ window.lighterResetToLevel1 = async function lighterResetToLevel1() {
   const saved = await saveModulesPrefs(
     repo,
     { enabled: nextEnabled, unlocked: nextUnlocked },
-    { level: 1 },
+    { level: 1, user: getCurrentUser() },
   );
   await activeShell.syncModules({
     enabled: saved.enabled,
@@ -92,20 +92,25 @@ async function mountAppForUser(baseUser, useFirebase) {
   ]);
   if (seq !== bootSeq) return;
 
-  const { enabled: enabledModules, unlocked: unlockedModules } = await loadModulesPrefs(
-    repo,
-    baseUser.enabledModules ?? DEFAULT_ENABLED_MODULES,
-    { level: initialStats.level },
-  );
-  if (seq !== bootSeq) return;
-
-  const user = {
+  const userProfile = {
     ...baseUser,
     username: profile.username,
     usernameLower: profile.usernameLower,
     displayName: profile.displayName,
     role: profile.role,
     isAdmin: profile.isAdmin,
+    allowedPacks: profile.allowedPacks,
+  };
+
+  const { enabled: enabledModules, unlocked: unlockedModules } = await loadModulesPrefs(
+    repo,
+    baseUser.enabledModules ?? DEFAULT_ENABLED_MODULES,
+    { level: initialStats.level, user: userProfile },
+  );
+  if (seq !== bootSeq) return;
+
+  const user = {
+    ...userProfile,
     enabledModules,
   };
   setCurrentUser(user);

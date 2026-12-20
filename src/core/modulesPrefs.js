@@ -1,6 +1,13 @@
-// Preferencias de módulos activos y desbloqueados por nivel.
+// Preferencias de módulos activos y desbloqueados por nivel/acceso.
 // Persisten vía repo.js en settings/modules (users/{uid}/settings).
-import { getDefaultEnabledIds, hasModule, isModuleLocked, listIds } from '../registry.js';
+import {
+  getDefaultEnabledIds,
+  getModuleConfig,
+  hasModule,
+  isModuleLocked,
+  listIds,
+} from '../registry.js';
+import { canAccessModule } from './access.js';
 
 const COLLECTION = 'settings';
 const DOC_ID = 'modules';
@@ -8,11 +15,14 @@ const DOC_ID = 'modules';
 // Módulo de inicio: siempre activo para garantizar al menos una pantalla.
 export const PROTECTED_ID = 'home';
 
-// Quita ids desconocidos, respeta bloqueos por nivel, fuerza 'home' y ordena según el registro.
-export function sanitize(ids, { level = null } = {}) {
-  const valid = (Array.isArray(ids) ? ids : []).filter(
-    (id) => hasModule(id) && (level === null || !isModuleLocked(id, level)),
-  );
+// Quita ids desconocidos, respeta permisos de categoría y bloqueos por nivel, fuerza 'home' y ordena.
+export function sanitize(ids, { level = null, user = null } = {}) {
+  const valid = (Array.isArray(ids) ? ids : []).filter((id) => {
+    if (!hasModule(id)) return false;
+    if (level !== null && isModuleLocked(id, level)) return false;
+    if (user && !canAccessModule(user, getModuleConfig(id))) return false;
+    return true;
+  });
   const set = new Set(valid);
   set.add(PROTECTED_ID);
   return listIds().filter((id) => set.has(id));
@@ -23,18 +33,22 @@ export function sanitizeUnlocked(ids) {
   return listIds().filter((id) => set.has(id));
 }
 
-export async function loadModulesPrefs(repo, defaults = getDefaultEnabledIds(), { level = null } = {}) {
+export async function loadModulesPrefs(
+  repo,
+  defaults = getDefaultEnabledIds(),
+  { level = null, user = null } = {},
+) {
   const doc = await repo.get(COLLECTION, DOC_ID);
   const rawEnabled = doc?.enabled;
   const unlocked = sanitizeUnlocked(doc?.unlocked);
 
   if (!Array.isArray(rawEnabled)) {
-    return { enabled: sanitize(defaults, { level }), unlocked };
+    return { enabled: sanitize(defaults, { level, user }), unlocked };
   }
 
   const hasStale = rawEnabled.some((id) => !hasModule(id));
   const merged = hasStale ? [...rawEnabled, ...defaults] : rawEnabled;
-  const enabled = sanitize(merged, { level });
+  const enabled = sanitize(merged, { level, user });
 
   const changed =
     hasStale ||
@@ -49,8 +63,12 @@ export async function loadModulesPrefs(repo, defaults = getDefaultEnabledIds(), 
   return { enabled, unlocked };
 }
 
-export async function saveModulesPrefs(repo, { enabled, unlocked }, { level = null } = {}) {
-  const nextEnabled = sanitize(enabled, { level });
+export async function saveModulesPrefs(
+  repo,
+  { enabled, unlocked },
+  { level = null, user = null } = {},
+) {
+  const nextEnabled = sanitize(enabled, { level, user });
   const nextUnlocked = sanitizeUnlocked(unlocked);
   await repo.save(COLLECTION, {
     id: DOC_ID,

@@ -1,95 +1,4 @@
-/* Módulo Home: variables de tema, sin backdrop-filter; animaciones solo transform/opacity. */
-.monito-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.monito-btn {
-  flex: none;
-  border-radius: 50%;
-  line-height: 0;
-  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.monito-btn:active {
-  transform: scale(0.95);
-}
-
-.monito-btn.bounce {
-  animation: monito-bounce 0.36s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.monito-bubble {
-  position: relative;
-  flex: 1;
-  padding: 10px 14px;
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  min-height: 44px;
-}
-
-.monito-bubble::before {
-  content: '';
-  position: absolute;
-  left: -6px;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  background: var(--bg);
-  border-left: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  transform: translateY(-50%) rotate(45deg);
-}
-
-.monito-bubble.pop {
-  animation: bubble-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes monito-bounce {
-  0% { transform: scale(1) rotate(0); }
-  40% { transform: scale(1.1) rotate(-5deg); }
-  100% { transform: scale(1) rotate(0); }
-}
-
-@keyframes bubble-pop {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.home-stats {
-  display: grid;
-  gap: 8px;
-}
-
-.home-stats-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.xp-bar {
-  height: 8px;
-  overflow: hidden;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-}
-
-.xp-fill {
-  height: 100%;
-  width: 100%;
-  background: var(--xp);
-  transform-origin: left;
-  transform: scaleX(0);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Tira móvil de 7 días (Hoy .. Hoy + 6) */
+/* Módulo Home: tira móvil de 7 días y lista de Hoy. Solo variables de tema y transform/opacity. */
 .home-calendar {
   display: grid;
   gap: 10px;
@@ -103,7 +12,7 @@
 }
 
 .home-section-head h2 {
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
 }
 
 .home-calendar-strip {
@@ -191,14 +100,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .monito-btn.bounce,
-  .monito-bubble.pop {
-    animation-duration: 0.01s;
-  }
-
-  .xp-fill,
-  .home-day-btn,
-  .monito-btn {
+  .home-day-btn {
     transition-duration: 0.01s;
   }
 }

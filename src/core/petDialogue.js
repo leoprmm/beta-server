@@ -1,5 +1,5 @@
 // Helper puro de saludos y comentarios personalizados del monito.
-// Usa solo la hora local, displayName del usuario y el array de todos en memoria (sin intervalos).
+// Usa solo la hora local, username del usuario y el array de todos en memoria (sin intervalos).
 import { normalizeDueDate, todayYmd } from './dateUtils.js';
 
 export function cleanPetName(displayName) {
@@ -29,8 +29,53 @@ export function getOverdueLine(displayName, overdue) {
     : `Ojo: traes ${overdue} ${unit}.`;
 }
 
-// Saludo natural por franja horaria local (05-11 mañana, 12-18 tarde, 19-04 noche).
-// Si no hay nombre guardado, usa fallback limpio sin espacios ni comas sueltas.
+// Devuelve por separado el saludo por hora local y el comentario contextual compacto para el header.
+export function getPetHeaderParts({
+  username = '',
+  displayName = '',
+  todos = [],
+  now = new Date(),
+} = {}) {
+  const name = cleanPetName(username || displayName);
+  const { today, overdue } = summarizeActive(todos, now);
+  const h = now.getHours();
+
+  const periodGreeting =
+    h >= 5 && h < 12
+      ? 'Buenos días'
+      : h >= 12 && h < 19
+        ? 'Buenas tardes'
+        : 'Buenas noches';
+
+  const greeting = name ? `${periodGreeting}, ${name}` : periodGreeting;
+
+  if (!name) {
+    const comment =
+      overdue > 0
+        ? `Traes ${overdue} ${overdue === 1 ? 'atrasado' : 'atrasados'}. Toca al monito para configurar tu usuario.`
+        : 'Toca al monito para configurar tu usuario.';
+    return { greeting, comment };
+  }
+
+  let comment;
+  if (today > 0 && overdue > 0) {
+    comment = `Traes ${today} para hoy y ${overdue} ${overdue === 1 ? 'atrasado' : 'atrasados'}.`;
+  } else if (overdue > 0) {
+    comment = `Ojo: traes ${overdue} ${overdue === 1 ? 'atrasado' : 'atrasados'}.`;
+  } else if (today > 0) {
+    comment = `Traes ${today} ${today === 1 ? 'pendiente' : 'pendientes'} para hoy.`;
+  } else if (h >= 19 || h < 5) {
+    comment = 'Todo listo por hoy. A descansar.';
+  } else if (h >= 5 && h < 12) {
+    comment = '¿Qué hay que hacer hoy?';
+  } else {
+    comment = 'Todo al día por ahora.';
+  }
+
+  return { greeting, comment };
+}
+
+// Saludo combinado de una sola línea (usado en la cabecera de petMenu.js).
 export function getPetGreeting({
   username = '',
   displayName = '',
@@ -74,28 +119,4 @@ export function getPetGreeting({
     return `Todo listo por hoy, ${name}.`;
   }
   return `Buenas noches, ${name}. Te ${today === 1 ? 'queda' : 'quedan'} ${today} para hoy.`;
-}
-
-// Comentario contextual corto al tocar el monito en Home.
-export function getPetTapMessage({
-  username = '',
-  displayName = '',
-  todos = [],
-  streak = 0,
-  monito = null,
-  now = new Date(),
-} = {}) {
-  const name = cleanPetName(username || displayName);
-  const { today, overdue } = summarizeActive(todos, now);
-
-  if (!name) {
-    return '¡Hola! Pícame para configurar tu usuario.';
-  }
-
-  const pool = [getPetGreeting({ username: name, todos, now })];
-  if (overdue > 0) pool.push(getOverdueLine(name, overdue));
-  if (today === 0 && overdue === 0 && monito) pool.push(monito.say('noPending'));
-  if (streak >= 2 && monito) pool.push(monito.say('streak', { n: streak }));
-
-  return pool[Math.floor(Math.random() * pool.length)];
 }

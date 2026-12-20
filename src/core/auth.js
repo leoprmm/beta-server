@@ -110,6 +110,7 @@ export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
   const role = resolveRole(email);
   const isAdmin = role === 'admin';
   const existing = await repo.getProfile().catch(() => null);
+  const allowedPacks = Array.isArray(existing?.allowedPacks) ? existing.allowedPacks : [];
 
   if (!existing?.username) {
     const base = sanitizeUsernameBase(displayName || email || 'usuario');
@@ -125,6 +126,7 @@ export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
       displayName: claimed.username,
       role,
       isAdmin,
+      allowedPacks,
     };
   }
 
@@ -151,6 +153,7 @@ export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
     displayName: username,
     role,
     isAdmin,
+    allowedPacks,
   };
 }
 
