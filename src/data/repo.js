@@ -24,11 +24,12 @@ export function setRepoSession({ uid = null, useFirebase = isFirebaseConfigured 
 
 export const getRepoMode = () => (activeAdapter === firebaseAdapter ? 'firebase' : 'local');
 
-// Inicializa documentos base de un usuario nuevo si aún no existen en users/{uid}/settings.
+// Inicializa documentos base de un usuario nuevo SOLO si no existen en el servidor/caché.
+// Nunca sobrescribe módulos o tema existentes tras un deploy o caché vacía.
 export async function ensureUserDefaults() {
   const [modulesDoc, themeDoc] = await Promise.all([
-    repo.get('settings', 'modules'),
-    repo.get('settings', 'theme'),
+    repo.getFromServer('settings', 'modules').catch(() => null),
+    repo.getFromServer('settings', 'theme').catch(() => null),
   ]);
 
   const writes = [];
@@ -66,12 +67,32 @@ export const repo = {
     return activeAdapter.getProfile(uidOf());
   },
 
+  async getProfileFromServer() {
+    return activeAdapter.getProfileFromServer(uidOf());
+  },
+
   async saveProfile(data) {
     return activeAdapter.saveProfile(uidOf(), data);
   },
 
+  subscribeProfile(fn) {
+    return activeAdapter.subscribeProfile(uidOf(), fn);
+  },
+
+  async applyProgressionDelta(delta) {
+    return activeAdapter.applyProgressionDelta(uidOf(), delta);
+  },
+
+  async listAllUsers() {
+    return activeAdapter.listAllUsers();
+  },
+
   async get(col, id) {
     return activeAdapter.get(uidOf(), col, id);
+  },
+
+  async getFromServer(col, id) {
+    return activeAdapter.getFromServer(uidOf(), col, id);
   },
 
   async save(col, data) {

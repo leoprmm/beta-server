@@ -100,3 +100,38 @@ export function formatDayHeading(ymdStr) {
   const dayIdx = (dt.getDay() + 6) % 7;
   return `${DAYS_LONG[dayIdx]} ${dt.getDate()} de ${MONTHS_LONG[dt.getMonth()]}`;
 }
+
+// Fecha local compacta "DD/MM/YYYY" (nunca toISOString).
+export function formatDmy(tsOrDate) {
+  const dt = tsOrDate instanceof Date ? tsOrDate : new Date(tsOrDate);
+  if (Number.isNaN(dt.getTime())) return '';
+  return `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}/${dt.getFullYear()}`;
+}
+
+// Hora local "HH:MM".
+export function formatTimeHm(tsOrDate) {
+  const dt = tsOrDate instanceof Date ? tsOrDate : new Date(tsOrDate);
+  if (Number.isNaN(dt.getTime())) return '';
+  return `${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+
+// Encabezado en mayúsculas tipo "SÁBADO 19 DE DICIEMBRE DE 2026" en hora local.
+export function formatLongDateUpper(ymdStr) {
+  const dt = parseLocalYmd(ymdStr);
+  if (!dt) return String(ymdStr ?? '').toUpperCase();
+  const dayIdx = (dt.getDay() + 6) % 7;
+  return `${DAYS_LONG[dayIdx]} ${dt.getDate()} de ${MONTHS_LONG[dt.getMonth()]} de ${dt.getFullYear()}`.toUpperCase();
+}
+
+// Última conexión legible en hora local ("Hoy · 20:30", "Ayer · 14:15", "19 dic · 09:10").
+export function formatLastSeen(ts, now = new Date()) {
+  if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) return 'Sin registro';
+  const dt = new Date(ts);
+  if (Number.isNaN(dt.getTime())) return 'Sin registro';
+  const ymd = toLocalYmd(dt);
+  const time = formatTimeHm(dt);
+  const today = todayYmd(now);
+  if (ymd === today) return `Hoy · ${time}`;
+  if (ymd === addDaysYmd(today, -1)) return `Ayer · ${time}`;
+  return `${dt.getDate()} ${MONTHS_SHORT[dt.getMonth()]} · ${time}`;
+}

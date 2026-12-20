@@ -7,6 +7,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   onSnapshot,
   orderBy,
@@ -31,6 +32,10 @@ function colRef(uid, col) {
 
 function docRef(uid, col, id) {
   return doc(assertDb(), 'users', uid, col, id);
+}
+
+function usersColRef() {
+  return collection(assertDb(), 'users');
 }
 
 function userRef(uid) {
@@ -96,6 +101,7 @@ export const firebaseAdapter = {
             }),
             { merge: true },
           );
+          // merge: true garantiza nunca sobrescribir xp, level, coins, unlockedModules ni rachas.
           const profile = stripUndefined({
             username: candidate,
             usernameLower: lower,
@@ -163,6 +169,25 @@ export const firebaseAdapter = {
     return snap.exists() ? { ...snap.data(), uid: snap.id } : null;
   },
 
+  // Prioriza lectura directa del servidor para no hidratar un estado vacío/viejo tras un deploy PWA.
+  async getProfileFromServer(uid) {
+    try {
+      const snap = await getDocFromServer(userRef(uid));
+      return {
+        exists: snap.exists(),
+        fromServer: true,
+        data: snap.exists() ? { ...snap.data(), uid: snap.id } : null,
+      };
+    } catch {
+      const snap = await getDoc(userRef(uid));
+      return {
+        exists: snap.exists(),
+        fromServer: !snap.metadata?.fromCache,
+        data: snap.exists() ? { ...snap.data(), uid: snap.id } : null,
+      };
+    }
+  },
+
   async saveProfile(uid, data) {
     const now = Date.now();
     const payload = stripUndefined({
@@ -174,9 +199,68 @@ export const firebaseAdapter = {
     return payload;
   },
 
+  // Escucha cambios en users/{uid} ignorando snapshots vacíos provenientes solo de caché local.
+  subscribeProfile(uid, fn) {
+    return onSnapshot(
+      userRef(uid),
+      (snap) => {
+        if (!snap.exists()) {
+          if (snap.metadata?.fromCache) return;
+          fn(null, { fromCache: false });
+          return;
+        }
+        fn({ ...snap.data(), uid: snap.id }, { fromCache: Boolean(snap.metadata?.fromCache) });
+      },
+      (err) => {
+        console.error('[firebaseAdapter] error en subscribeProfile:', err);
+      },
+    );
+  },
+
+  // Aplica delta de XP/monedas de forma atómica en users/{uid} para impedir sobrescrituras a Nivel 1.
+  async applyProgressionDelta(uid, { xpDelta = 0, coinsDelta = 0, xpPerLevel = 100 }) {
+    const database = assertDb();
+    return runTransaction(database, async (tx) => {
+      const ref = userRef(uid);
+      const snap = await tx.get(ref);
+      const current = snap.exists() ? snap.data() : {};
+      const curXp = Math.max(0, Number(current?.xp) || 0);
+      const curCoins = Math.max(0, Number(current?.coins) || 0);
+      const nextXp = Math.max(0, curXp + xpDelta);
+      const nextCoins = Math.max(0, curCoins + coinsDelta);
+      const nextLevel = Math.floor(nextXp / xpPerLevel) + 1;
+      const now = Date.now();
+      const patch = {
+        xp: nextXp,
+        level: nextLevel,
+        coins: nextCoins,
+        schemaVersion: SCHEMA_VERSION,
+        updatedAt: now,
+      };
+      tx.set(ref, patch, { merge: true });
+      return patch;
+    });
+  },
+
+  // Listado bajo demanda de usuarios para el módulo admin Track.
+  async listAllUsers() {
+    const snap = await getDocs(usersColRef());
+    return snap.docs.map((d) => ({ ...d.data(), uid: d.id }));
+  },
+
   async get(uid, col, id) {
     const snap = await getDoc(docRef(uid, col, id));
     return snap.exists() ? { ...snap.data(), id: snap.id } : null;
+  },
+
+  async getFromServer(uid, col, id) {
+    try {
+      const snap = await getDocFromServer(docRef(uid, col, id));
+      return snap.exists() ? { ...snap.data(), id: snap.id } : null;
+    } catch {
+      const snap = await getDoc(docRef(uid, col, id));
+      return snap.exists() ? { ...snap.data(), id: snap.id } : null;
+    }
   },
 
   async save(uid, col, data) {

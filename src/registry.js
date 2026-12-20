@@ -51,6 +51,11 @@ const builtInModules = {
     category: 'admin',
     defaultEnabled: false,
   },
+  track: {
+    loader: () => import('./modules/track/index.js'),
+    category: 'admin',
+    defaultEnabled: false,
+  },
 };
 
 // Módulos custom: registerModule('id', () => import('./modules/custom/x/index.js'), { category: 'leo', pack: 'ibel' })

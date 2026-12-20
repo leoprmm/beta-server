@@ -8,6 +8,7 @@ export const ICONS = {
   rank: '<rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="16" y="14" width="4" height="6" rx="1"/>',
   stonks: '<path d="M3 18l6-7 4 4 8-9v12H3z"/>',
   tell: '<path d="M4 5h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path class="cut" d="M8 10h8M8 13.5h5"/>',
+  track: '<rect x="3" y="4" width="18" height="16" rx="3"/><path class="cut" d="M6.5 13h2.5l2-4.5 2.5 7 2-3.5H17.5"/>',
   default: '<circle cx="12" cy="12" r="9"/>',
 };
 

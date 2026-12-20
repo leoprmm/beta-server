@@ -36,28 +36,60 @@ export function sanitizeUnlocked(ids) {
 export async function loadModulesPrefs(
   repo,
   defaults = getDefaultEnabledIds(),
-  { level = null, user = null } = {},
+  { level = null, user = null, profileDoc = null, hydrated = true } = {},
 ) {
-  const doc = await repo.get(COLLECTION, DOC_ID);
-  const rawEnabled = doc?.enabled;
-  const unlocked = sanitizeUnlocked(doc?.unlocked);
+  const doc = await (repo.getFromServer
+    ? repo.getFromServer(COLLECTION, DOC_ID)
+    : repo.get(COLLECTION, DOC_ID)
+  ).catch(() => null);
+
+  const rawEnabled = Array.isArray(doc?.enabled)
+    ? doc.enabled
+    : Array.isArray(profileDoc?.enabledModules)
+      ? profileDoc.enabledModules
+      : null;
+
+  // Unión de unlockedModules desde users/{uid} y settings/modules para no perder desbloqueos previos.
+  const unlocked = sanitizeUnlocked([
+    ...(Array.isArray(profileDoc?.unlockedModules) ? profileDoc.unlockedModules : []),
+    ...(Array.isArray(doc?.unlocked) ? doc.unlocked : []),
+  ]);
 
   if (!Array.isArray(rawEnabled)) {
-    return { enabled: sanitize(defaults, { level, user }), unlocked };
+    const enabled = sanitize(defaults, { level, user });
+    if (hydrated && repo.saveProfile) {
+      await repo.saveProfile({ enabledModules: enabled, unlockedModules: unlocked }).catch(() => {});
+    }
+    return { enabled, unlocked };
   }
 
   const hasStale = rawEnabled.some((id) => !hasModule(id));
   const merged = hasStale ? [...rawEnabled, ...defaults] : rawEnabled;
-  const enabled = sanitize(merged, { level, user });
+  // Si aún no se hidrató el nivel desde Firestore, no recortar módulos por nivel para evitar pérdida.
+  const enabled = sanitize(merged, { level: hydrated ? level : null, user });
 
-  const changed =
+  const profileUnlocked = sanitizeUnlocked(profileDoc?.unlockedModules);
+  const profileEnabled = Array.isArray(profileDoc?.enabledModules) ? profileDoc.enabledModules : [];
+  const profileOutOfSync =
+    profileUnlocked.length !== unlocked.length ||
+    profileUnlocked.some((id, i) => unlocked[i] !== id) ||
+    profileEnabled.length !== enabled.length ||
+    profileEnabled.some((id, i) => enabled[i] !== id);
+
+  const settingsChanged =
     hasStale ||
     enabled.length !== rawEnabled.length ||
     enabled.some((id, i) => rawEnabled[i] !== id) ||
-    !Array.isArray(doc?.unlocked);
+    !Array.isArray(doc?.unlocked) ||
+    doc.unlocked.length !== unlocked.length;
 
-  if (changed) {
+  if (hydrated && settingsChanged) {
     await repo.save(COLLECTION, { id: DOC_ID, enabled, unlocked });
+  }
+  if (hydrated && profileOutOfSync && repo.saveProfile) {
+    await repo
+      .saveProfile({ enabledModules: enabled, unlockedModules: unlocked })
+      .catch(() => {});
   }
 
   return { enabled, unlocked };
@@ -70,11 +102,19 @@ export async function saveModulesPrefs(
 ) {
   const nextEnabled = sanitize(enabled, { level, user });
   const nextUnlocked = sanitizeUnlocked(unlocked);
-  await repo.save(COLLECTION, {
-    id: DOC_ID,
-    enabled: nextEnabled,
-    unlocked: nextUnlocked,
-  });
+  await Promise.all([
+    repo.save(COLLECTION, {
+      id: DOC_ID,
+      enabled: nextEnabled,
+      unlocked: nextUnlocked,
+    }),
+    repo.saveProfile
+      ? repo.saveProfile({
+          enabledModules: nextEnabled,
+          unlockedModules: nextUnlocked,
+        })
+      : Promise.resolve(),
+  ]);
   return { enabled: nextEnabled, unlocked: nextUnlocked };
 }
 
