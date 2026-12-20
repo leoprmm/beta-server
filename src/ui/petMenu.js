@@ -136,8 +136,8 @@ function positionDesktopPopover(anchor) {
   const rect = anchor.getBoundingClientRect();
   const menuW = Math.min(360, window.innerWidth - 32);
   const estH = 340;
-  const left = Math.max(16, Math.min(rect.left, window.innerWidth - menuW - 16));
-  const below = rect.bottom + 10;
+  const left = Math.max(16, Math.min(rect.right - menuW, window.innerWidth - menuW - 16));
+  const below = rect.bottom + 8;
   const top =
     below + estH <= window.innerHeight - 16
       ? below

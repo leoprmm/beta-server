@@ -12,6 +12,7 @@ import { canAccessModule } from '../core/access.js';
 import { getCachedStats, subscribeStats, XP_PER_LEVEL } from '../core/progression.js';
 import { getTodos, isTodosLoaded, subscribeTodos } from '../core/todosStore.js';
 import { getPetHeaderParts } from '../core/petDialogue.js';
+import { renderPetFigure } from '../core/petCatalog.js';
 import {
   changePassword,
   isAuthEnabled,
@@ -23,16 +24,11 @@ import { quickTodoModal } from '../ui/quickTodoModal.js';
 import { petMenu } from '../ui/petMenu.js';
 import { formatUnlockMessage, petUnlockToast } from '../ui/petUnlockToast.js';
 
-const CORNER_MONITO = `
-<svg class="pet-corner-svg" viewBox="0 0 100 100" width="36" height="36" aria-hidden="true">
-  <circle cx="14" cy="52" r="12" fill="#8b5a2b"/><circle cx="14" cy="52" r="6" fill="#f1d3a5"/>
-  <circle cx="86" cy="52" r="12" fill="#8b5a2b"/><circle cx="86" cy="52" r="6" fill="#f1d3a5"/>
-  <circle cx="50" cy="48" r="38" fill="#8b5a2b"/>
-  <ellipse cx="50" cy="58" rx="27" ry="23" fill="#f1d3a5"/>
-  <circle cx="38" cy="45" r="5" fill="#1a1033"/><circle cx="62" cy="45" r="5" fill="#1a1033"/>
-  <circle cx="40" cy="43" r="1.6" fill="#fff"/><circle cx="64" cy="43" r="1.6" fill="#fff"/>
-  <ellipse cx="50" cy="56" rx="4" ry="3" fill="#8b5a2b"/>
-  <path d="M38 66q12 10 24 0" fill="none" stroke="#8b5a2b" stroke-width="3" stroke-linecap="round"/>
+// Icono minimalista de moneda estilo Lecono (anillo concéntrico limpio ◎, hereda currentColor).
+export const COIN_ICON = `
+<svg class="coin-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+  <circle cx="8" cy="8" r="6"/>
+  <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/>
 </svg>`;
 
 export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
@@ -54,34 +50,41 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
     onLogout: isAuthEnabled ? logout : null,
   });
 
+  const initialPetMarkup = renderPetFigure(getCurrentUser()?.equippedPet, {
+    className: 'pet-perch-svg',
+    height: 60,
+  });
+
   root.innerHTML = `
     <div class="shell">
-      <button
-        type="button"
-        class="pet-corner-btn"
-        data-role="pet"
-        aria-label="Abrir acciones del monito"
-        aria-haspopup="dialog"
-        aria-expanded="false"
-        aria-controls="${petMenu.id}"
-      >${CORNER_MONITO}</button>
-
       <header class="shell-header">
-        <div class="shell-brand-wrap">
-          <h1 class="shell-brand">Lighter</h1>
-          <span class="shell-brand-line" aria-hidden="true"></span>
+        <div class="shell-header-copy">
+          <div class="shell-brand-wrap">
+            <h1 class="shell-brand">Lighter</h1>
+            <span class="shell-brand-line" aria-hidden="true"></span>
+          </div>
+          <div class="shell-greeting-wrap">
+            <p class="shell-greeting" data-role="greeting"></p>
+            <p class="shell-comment text-muted" data-role="comment"></p>
+          </div>
         </div>
-        <div class="shell-greeting-wrap">
-          <p class="shell-greeting" data-role="greeting"></p>
-          <p class="shell-comment text-muted" data-role="comment"></p>
-        </div>
+        <button
+          type="button"
+          class="pet-perch-btn"
+          data-role="pet"
+          aria-label="Abrir menú del monito"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="${petMenu.id}"
+        >${initialPetMarkup}</button>
       </header>
 
       <section class="shell-progress" aria-label="Progreso">
         <strong class="shell-level">Nv <span data-role="level">1</span></strong>
         <div class="xp-bar"><div class="xp-fill" data-role="fill"></div></div>
         <span class="shell-progress-meta text-muted">
-          <span data-role="xp">0</span>/${XP_PER_LEVEL} · <span data-role="coins">0</span> 🪙
+          <span class="shell-xp-text"><span data-role="xp">0</span>/${XP_PER_LEVEL}</span>
+          <span class="shell-coins" aria-label="Monedas">${COIN_ICON}<span data-role="coins">0</span></span>
         </span>
       </section>
 
@@ -268,10 +271,14 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
       });
   }
 
-  // Listeners reactivos del header (nombre actualizado, tarea completada, módulo desbloqueado)
+  // Listeners reactivos del header (nombre/mascota actualizados, tarea completada, módulo desbloqueado)
   const onUserUpdated = () => {
     clearCommentTimer();
     commentOverride = '';
+    petBtn.innerHTML = renderPetFigure(getCurrentUser()?.equippedPet, {
+      className: 'pet-perch-svg',
+      height: 60,
+    });
     renderHeaderGreeting();
   };
   const onTodoCompleted = () => {

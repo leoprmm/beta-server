@@ -15,6 +15,9 @@
   --on-edit: #ffffff;
   --focus: #93c5fd;
   --danger: #f87171;
+  --danger-bg: #dc2626;
+  --danger-bg-hover: #ef4444;
+  --on-danger: #ffffff;
   --cat-core: var(--fg);
   --cat-core-on: var(--on-primary);
   --cat-entretenimiento: #f4a6c1;
@@ -40,6 +43,9 @@
   --on-edit: #ffffff;
   --focus: #1d4ed8;
   --danger: #dc2626;
+  --danger-bg: #dc2626;
+  --danger-bg-hover: #b91c1c;
+  --on-danger: #ffffff;
   --cat-core: var(--fg);
   --cat-core-on: var(--on-primary);
   --cat-entretenimiento: #d46a92;

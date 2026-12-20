@@ -8,6 +8,7 @@ export const DEMO_USER = Object.freeze({
   role: 'user',
   isAdmin: false,
   allowedPacks: [],
+  equippedPet: 'default',
   canChangePassword: false,
   enabledModules: ['home', 'mind', 'todo'],
   customModules: [],

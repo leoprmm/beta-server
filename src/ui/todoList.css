@@ -50,6 +50,15 @@
   opacity: 0.72;
 }
 
+.todo-item.todo-item--exiting {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
 .todo-head {
   display: flex;
   justify-content: space-between;
@@ -105,7 +114,64 @@
 .todo-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.todo-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  transition:
+    transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.14s ease;
+}
+
+.todo-icon-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  pointer-events: none;
+}
+
+.todo-icon-btn:hover:not(:disabled) {
+  opacity: 0.86;
+}
+
+.todo-icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.todo-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.todo-edit-btn {
+  background: var(--bg);
+  color: var(--fg);
+  border-color: var(--border);
+}
+
+.todo-delete-btn {
+  background: var(--danger-bg);
+  color: var(--on-danger);
+  border-color: var(--danger-bg);
+}
+
+.todo-delete-btn:hover:not(:disabled) {
+  background: var(--danger-bg-hover);
+  border-color: var(--danger-bg-hover);
+  opacity: 1;
 }
 
 .btn-xp[aria-pressed='true'] {
@@ -125,7 +191,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .todo-item {
+  .todo-item,
+  .todo-item.todo-item--exiting,
+  .todo-icon-btn {
     transition-duration: 0.01s;
   }
 
