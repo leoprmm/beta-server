@@ -1,0 +1,353 @@
+/* Módulo Termómetro: eventos con cuenta regresiva, importancia (5 segmentos) y progreso.
+   Solo variables CSS de tema; sin backdrop-filter; animaciones únicamente transform/opacity. */
+.termo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.termo-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.termo-logo {
+  flex: none;
+  display: inline-flex;
+}
+
+.termo-sub {
+  margin-top: 4px;
+  font-size: 0.875rem;
+}
+
+.termo-error,
+.termo-form-error {
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+  color: var(--danger);
+}
+
+.termo-error[hidden],
+.termo-form-error[hidden] {
+  display: none;
+}
+
+.termo-list {
+  list-style: none;
+  padding: 0;
+  margin-top: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.termo-empty {
+  padding: 24px 0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+/* Tarjeta de evento: 1) horas restantes · 2) importancia · 3) progreso */
+.termo-card {
+  display: grid;
+  gap: 14px;
+}
+
+.termo-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.termo-title {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.termo-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.termo-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
+}
+
+.termo-icon-btn svg {
+  display: block;
+  pointer-events: none;
+}
+
+.termo-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.termo-delete-btn {
+  background: var(--danger-bg);
+  color: var(--on-danger);
+  border-color: var(--danger-bg);
+}
+
+.termo-delete-btn.is-confirming {
+  width: auto;
+  padding: 0 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.termo-time {
+  display: grid;
+  gap: 2px;
+}
+
+.termo-time-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.termo-hours {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.termo-time-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.termo-card.is-expired .termo-hours,
+.termo-card.is-expired .termo-time-label {
+  color: var(--danger);
+}
+
+.termo-target {
+  font-size: 0.8125rem;
+}
+
+.termo-meter {
+  display: grid;
+  gap: 6px;
+}
+
+.termo-meter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.termo-meter-val {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+/* Importancia: 5 segmentos; los encendidos toman el color del nivel (5 = rojo-naranja, 1 = verde oscuro). */
+.termo-segs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.termo-seg {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.termo-seg.is-on {
+  background: var(--seg);
+}
+
+/* Progreso (placeholder V1): relleno estático con scaleX (solo transform). */
+.termo-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.termo-bar-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--muted);
+  transform-origin: left center;
+  transform: scaleX(var(--p, 0));
+}
+
+/* Modal ligero (cuelga de <body>; mismo patrón visual que el modal rápido de To do) */
+.termo-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(0 0 0 / 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.termo-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.termo-modal {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 31;
+  max-height: 90vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 14px;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  pointer-events: none;
+  transform: translateY(100%);
+  transition: transform 0.21s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.termo-modal.open {
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.termo-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.termo-modal-head h2 {
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+
+.termo-form {
+  display: grid;
+  gap: 12px;
+}
+
+.termo-field {
+  display: grid;
+  gap: 6px;
+}
+
+.termo-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.termo-field input {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 12px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.termo-hint {
+  font-size: 0.78rem;
+}
+
+/* Selector de importancia: 5 botones de 44px (objetivo táctil), el elegido toma el color del nivel. */
+.termo-imp-picker {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.termo-imp-btn {
+  min-height: 44px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-weight: 700;
+  touch-action: manipulation;
+  transition: transform 0.12s ease;
+}
+
+.termo-imp-btn:active {
+  transform: scale(0.95);
+}
+
+.termo-imp-btn[aria-checked='true'] {
+  border-color: var(--lvl);
+  box-shadow: inset 0 0 0 1px var(--lvl);
+  background: color-mix(in srgb, var(--lvl) 20%, var(--bg));
+}
+
+.termo-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .termo-modal {
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    top: 50%;
+    width: min(460px, 92vw);
+    border-bottom: 1px solid var(--border);
+    border-radius: var(--radius);
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 14px)) scale(0.98);
+    transition:
+      transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .termo-modal.open {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .termo-backdrop,
+  .termo-modal,
+  .termo-icon-btn,
+  .termo-imp-btn {
+    transition-duration: 0.01s;
+  }
+}

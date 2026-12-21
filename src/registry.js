@@ -4,7 +4,7 @@
 // - category: 'core' | 'entretenimiento' | 'leo' | 'admin'
 // - pack?: string (opcional, ej. 'ibel' para agrupar módulos a medida sin hardcodear en UI)
 // - unlockLevel?: number (nivel mínimo requerido para desbloquear/activar)
-// - defaultEnabled: boolean (true solo para home, mind, todo)
+// - defaultEnabled: boolean (true solo para home, mind, todo; los demás core se activan desde "+")
 
 export const MODULE_CATEGORIES = [
   { id: 'core', label: 'Core' },
@@ -28,6 +28,12 @@ const builtInModules = {
     loader: () => import('./core/todo/index.js'),
     category: 'core',
     defaultEnabled: true,
+  },
+  // Core opcional: se activa desde el panel "+" (no cambia el nav de usuarios existentes ni nuevos).
+  termometro: {
+    loader: () => import('./core/termometro/index.js'),
+    category: 'core',
+    defaultEnabled: false,
   },
   store: {
     loader: () => import('./modules/store/index.js'),

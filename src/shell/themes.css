@@ -36,6 +36,13 @@
   --postit-bg: #1c1a13;
   --postit-border: #3a3423;
   --postit-accent: #e5c77b;
+  --gauge-1: #ef5a3c;
+  --gauge-2: #f59a3a;
+  --gauge-3: #c9d34a;
+  --gauge-4: #4fbf6a;
+  --gauge-5: #2a9d5c;
+  --gauge-needle: #000000;
+  --gauge-needle-edge: #f5f5f5;
   --radius: 12px;
   --shadow: none;
   --font: var(--font-base);
@@ -76,6 +83,13 @@
   --postit-bg: #fef9e7;
   --postit-border: #e8dca8;
   --postit-accent: #c9a227;
+  --gauge-1: #e0452a;
+  --gauge-2: #ee8a1f;
+  --gauge-3: #a9bd2b;
+  --gauge-4: #3aa655;
+  --gauge-5: #17703c;
+  --gauge-needle: #000000;
+  --gauge-needle-edge: #ffffff;
   --radius: 12px;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.05);
   --font: var(--font-base);
