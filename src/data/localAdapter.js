@@ -175,6 +175,15 @@ export const localAdapter = {
     return { xp: nextXp, level: nextLevel, coins: nextCoins };
   },
 
+  // Mismo contrato que firebaseAdapter.updateProfileAtomic (localStorage es síncrono, sin carreras).
+  async updateProfileAtomic(uid, updater) {
+    const current = read(profileKey(uid));
+    const patch = updater(current);
+    if (!patch || !Object.keys(patch).length) return { patch: null, profile: current };
+    const profile = await this.saveProfile(uid, patch);
+    return { patch, profile };
+  },
+
   async listAllUsers() {
     const out = [];
     for (let i = 0; i < localStorage.length; i++) {

@@ -1,14 +1,17 @@
 // Módulo exclusivo de administrador: Track (seguimiento de usuarios, niveles, rachas y actividad).
 // Carga bajo demanda desde ctx.repo.listAllUsers() sin listeners permanentes pesados.
 import './track.css';
-import { formatLastSeen, normalizeDueDate, todayYmd, toLocalYmd } from '../../core/dateUtils.js';
-import { levelFromXp, XP_PER_LEVEL } from '../../core/progression.js';
+import { formatLastSeen, todayYmd } from '../../core/dateUtils.js';
+import { consolidateProfiles, formatCompactNumber, normalizeUserRow } from './profiles.js';
 
 const COIN_ICON = `
-<svg class="track-coin-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+<svg class="track-coin-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
   <circle cx="8" cy="8" r="6"/>
   <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/>
 </svg>`;
+
+// La cuadrícula del perfil siempre tiene 9 espacios (3x3); los no usados quedan como slots vacíos.
+const GRID_SLOTS = 9;
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -17,40 +20,53 @@ function el(tag, className, text) {
   return n;
 }
 
-function normalizeUserRow(raw, today) {
-  const xp = Math.max(0, Math.floor(Number(raw?.xp) || 0));
-  const coins = Math.max(0, Math.floor(Number(raw?.coins) || 0));
-  const computedLevel = levelFromXp(xp);
-  const storedLevel = Math.max(1, Math.floor(Number(raw?.level) || 1));
-  const level = Math.max(computedLevel, xp === 0 ? storedLevel : computedLevel);
-  const streakCurrent = Math.max(0, Math.floor(Number(raw?.streakCurrent) || 0));
-  const streakBest = Math.max(streakCurrent, Math.floor(Number(raw?.streakBest) || 0));
-  const lastActiveDate = normalizeDueDate(raw?.lastActiveDate);
-  const lastSeenAt =
-    typeof raw?.lastSeenAt === 'number' && Number.isFinite(raw.lastSeenAt)
-      ? raw.lastSeenAt
-      : typeof raw?.updatedAt === 'number' && Number.isFinite(raw.updatedAt)
-        ? raw.updatedAt
-        : 0;
-  const activeToday =
-    lastActiveDate === today || (lastSeenAt > 0 && toLocalYmd(new Date(lastSeenAt)) === today);
-  const enabledCount = Array.isArray(raw?.enabledModules) ? raw.enabledModules.length : 3;
+// Cuadrito negro: arriba una etiqueta/ícono chiquito y abajo el valor.
+function metricCell({ top, topHtml = false, topClass = '', value, label }) {
+  const cell = el('div', 'track-cell');
+  cell.setAttribute('role', 'group');
+  cell.setAttribute('aria-label', label);
+  cell.title = label;
 
-  return {
-    uid: raw?.uid || raw?.id || '',
-    username: String(raw?.username || raw?.displayName || 'sin_usuario').trim(),
-    email: String(raw?.email || '').trim(),
-    isAdmin: raw?.role === 'admin',
-    xp,
-    xpInLevel: xp % XP_PER_LEVEL,
-    level,
-    coins,
-    streakCurrent,
-    streakBest,
-    lastSeenAt,
-    activeToday,
-    enabledCount,
-  };
+  const topEl = el('span', `track-cell-top${topClass ? ` ${topClass}` : ''}`);
+  topEl.setAttribute('aria-hidden', 'true');
+  if (topHtml) topEl.innerHTML = top;
+  else topEl.textContent = top;
+
+  cell.append(topEl, el('strong', 'track-cell-val', value));
+  return cell;
+}
+
+function emptyCell() {
+  const cell = el('div', 'track-cell is-empty');
+  cell.setAttribute('aria-hidden', 'true');
+  return cell;
+}
+
+function renderGrid(u) {
+  const grid = el('div', 'track-grid');
+  grid.setAttribute('role', 'group');
+  grid.setAttribute('aria-label', `Métricas de @${u.username}`);
+
+  const cells = [
+    metricCell({ top: 'Nivel', value: String(u.level), label: `Nivel ${u.level}` }),
+    metricCell({ top: 'XP', value: formatCompactNumber(u.xp), label: `${u.xp} XP` }),
+    metricCell({
+      top: COIN_ICON,
+      topHtml: true,
+      value: formatCompactNumber(u.coins),
+      label: `${u.coins} monedas`,
+    }),
+    metricCell({
+      top: '🔥',
+      topClass: 'track-cell-fire',
+      value: String(u.streakCurrent),
+      label: `Racha: día ${u.streakCurrent}`,
+    }),
+  ];
+  while (cells.length < GRID_SLOTS) cells.push(emptyCell());
+
+  grid.append(...cells);
+  return grid;
 }
 
 let cleanup = [];
@@ -131,36 +147,15 @@ export default {
       }
       top.append(ident, status);
 
-      const metrics = el('div', 'track-metrics');
-
-      const prog = el('div', 'track-metric');
-      prog.append(
-        el('span', 'track-metric-label text-muted', 'Nivel · XP'),
-        el('strong', 'track-metric-val', `Nv ${u.level} · ${u.xpInLevel}/${XP_PER_LEVEL}`),
-      );
-
-      const coins = el('div', 'track-metric');
-      const coinsVal = el('strong', 'track-metric-val track-coins-val');
-      coinsVal.innerHTML = `${COIN_ICON}<span></span>`;
-      coinsVal.querySelector('span').textContent = String(u.coins);
-      coins.append(el('span', 'track-metric-label text-muted', 'Monedas'), coinsVal);
-
-      const streak = el('div', 'track-metric');
-      const daysLabel = u.streakCurrent === 1 ? '1 día' : `${u.streakCurrent} días`;
-      streak.append(
-        el('span', 'track-metric-label text-muted', `Racha · Máx ${u.streakBest}`),
-        el('strong', 'track-metric-val', `🔥 ${daysLabel}`),
-      );
-
-      metrics.append(prog, coins, streak);
-
       const foot = el('div', 'track-card-foot text-muted');
       foot.append(
         el('span', '', `Última conexión: ${formatLastSeen(u.lastSeenAt)}`),
         el('span', '', `${u.enabledCount} ${u.enabledCount === 1 ? 'módulo' : 'módulos'}`),
       );
+      // Solo si hubo cuentas (uids) distintas de la misma persona unidas en esta ficha.
+      if (u.accounts > 1) foot.append(el('span', '', `${u.accounts} cuentas unidas`));
 
-      li.append(top, metrics, foot);
+      li.append(top, renderGrid(u), foot);
       return li;
     }
 
@@ -201,15 +196,16 @@ export default {
         const docs = await ctx.repo.listAllUsers();
         if (!active) return;
         const today = todayYmd();
-        users = (Array.isArray(docs) ? docs : [])
-          .map((d) => normalizeUserRow(d, today))
-          .sort(
-            (a, b) =>
-              b.lastSeenAt - a.lastSeenAt ||
-              b.level - a.level ||
-              b.xp - a.xp ||
-              a.username.localeCompare(b.username),
-          );
+        // Una sola ficha por perfil (uid), nunca una por sesión/dispositivo.
+        users = consolidateProfiles(
+          (Array.isArray(docs) ? docs : []).map((d) => normalizeUserRow(d, today)),
+        ).sort(
+          (a, b) =>
+            b.lastSeenAt - a.lastSeenAt ||
+            b.level - a.level ||
+            b.xp - a.xp ||
+            a.username.localeCompare(b.username),
+        );
       } catch (err) {
         if (!active) return;
         console.error('[track] error al listar usuarios:', err);

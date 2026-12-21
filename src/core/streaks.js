@@ -5,6 +5,23 @@ import { addDaysYmd, normalizeDueDate, todayYmd } from './dateUtils.js';
 // Intervalo mínimo para refrescar lastSeenAt el mismo día sin escrituras en bucle.
 const LAST_SEEN_REFRESH_MS = 5 * 60 * 1000;
 
+// Patch de racha/última conexión para users/{uid}, listo para repo.updateProfileAtomic.
+// Devuelve { next, patch }: `next` es el cálculo completo y `patch` es null si no hay nada que escribir.
+// lastSeenAt es monótono: un dispositivo con reloj atrasado nunca hace retroceder la última conexión.
+export function buildStreakPatch(current, now = new Date()) {
+  const next = computeDailyStreak(current ?? {}, now);
+  if (!next.changed) return { next, patch: null };
+  return {
+    next,
+    patch: {
+      streakCurrent: next.streakCurrent,
+      streakBest: next.streakBest,
+      lastActiveDate: next.lastActiveDate,
+      lastSeenAt: Math.max(next.lastSeenAt, Number(current?.lastSeenAt) || 0),
+    },
+  };
+}
+
 export function computeDailyStreak(profile = {}, now = new Date()) {
   const today = todayYmd(now);
   const yesterday = addDaysYmd(today, -1);

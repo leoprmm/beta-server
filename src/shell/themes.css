@@ -29,6 +29,10 @@
   --ai-orange: #f97316;
   --ai-orange-hover: #fb923c;
   --on-ai-orange: #ffffff;
+  --tile-bg: #000000;
+  --tile-fg: #f5f5f5;
+  --tile-muted: #a1a1aa;
+  --tile-border: #2e2e34;
   --radius: 12px;
   --shadow: none;
   --font: var(--font-base);
@@ -62,6 +66,10 @@
   --ai-orange: #ea580c;
   --ai-orange-hover: #c2410c;
   --on-ai-orange: #ffffff;
+  --tile-bg: #0b0b0c;
+  --tile-fg: #ffffff;
+  --tile-muted: #a1a1aa;
+  --tile-border: #0b0b0c;
   --radius: 12px;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.05);
   --font: var(--font-base);

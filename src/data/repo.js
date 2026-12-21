@@ -83,6 +83,11 @@ export const repo = {
     return activeAdapter.applyProgressionDelta(uidOf(), delta);
   },
 
+  // Actualiza el perfil de forma atómica: updater(perfilActual) => patch | null (debe ser puro).
+  async updateProfileAtomic(updater) {
+    return activeAdapter.updateProfileAtomic(uidOf(), updater);
+  },
+
   async listAllUsers() {
     return activeAdapter.listAllUsers();
   },
