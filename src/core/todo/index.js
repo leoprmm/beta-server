@@ -5,7 +5,7 @@ import { quickTodoModal } from '../../ui/quickTodoModal.js';
 
 const FILTERS = [
   ['all', 'Todos'],
-  ['dated', 'Con fecha'],
+  ['dated', 'Pendientes'],
   ['notes', 'Notas'],
   ['done', 'Hechos'],
 ];
@@ -108,7 +108,7 @@ export default {
       quickTodoModal.openCreate({
         defaultDate: null,
         heading: 'Nuevo To do',
-        placeholder: 'Título del To do o nota...',
+        placeholder: 'to do',
         opener: addBtn,
       });
     };

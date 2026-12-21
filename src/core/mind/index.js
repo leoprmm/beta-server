@@ -9,7 +9,7 @@ import {
   createMindSpace,
   deleteMindEntry,
   deleteMindSpace,
-  formatEntryForAI,
+  formatDayForAI,
   formatSpaceForAI,
   renameMindSpace,
   subscribeMindSpaces,
@@ -73,7 +73,7 @@ export default {
     let deleteSpaceConfirming = false;
     let deleteSpaceTimer = null;
     let copySpaceTimer = null;
-    const entryCopyTimers = new Map();
+    const dayCopyTimers = new Map(); // ymd -> timeout del aviso "Copiado" del día
     const exitingEntryTimers = new Map(); // entryId -> { timer, finish }
 
     container.innerHTML = `
@@ -114,7 +114,7 @@ export default {
         <div class="mind-space-actions" data-role="space-actions">
           <button
             type="button"
-            class="mind-ai-btn mind-ai-btn--circle"
+            class="mind-ai-btn"
             data-role="copy-space-ai"
             aria-label="Copiar espacio para IA"
             title="Copiar espacio para IA"
@@ -314,13 +314,6 @@ export default {
 
       const actions = el('div', 'mind-entry-actions');
 
-      const aiBtn = el('button', 'mind-ai-btn mind-entry-ai-btn');
-      aiBtn.type = 'button';
-      aiBtn.dataset.entryAction = 'copy-ai';
-      aiBtn.setAttribute('aria-label', 'Copiar para IA');
-      aiBtn.title = 'Copiar para IA';
-      aiBtn.innerHTML = SPARKLE_ICON;
-
       const xpBtn = el(
         'button',
         `btn btn-sm btn-xp mind-entry-xp-btn${entry.xpAwarded ? ' is-awarded' : ''}`,
@@ -346,19 +339,14 @@ export default {
       deleteBtn.innerHTML = TRASH_ICON;
 
       if (isExiting) {
-        aiBtn.disabled = true;
         xpBtn.disabled = true;
         editBtn.disabled = true;
         deleteBtn.disabled = true;
       }
 
-      actions.append(aiBtn, xpBtn, editBtn, deleteBtn);
+      actions.append(xpBtn, editBtn, deleteBtn);
 
-      const feedback = el('span', 'mind-entry-toast', '');
-      feedback.dataset.role = 'entry-toast';
-      feedback.hidden = true;
-
-      li.append(main, actions, feedback);
+      li.append(main, actions);
       return li;
     }
 
@@ -387,7 +375,27 @@ export default {
       const nodes = [];
       for (const [ymd, list] of groupsMap.entries()) {
         const groupEl = el('div', 'mind-date-group');
-        groupEl.append(el('h2', 'mind-date-heading', formatLongDateUpper(ymd)));
+
+        const dateHead = el('div', 'mind-date-head');
+        const dateToast = el('span', 'mind-inline-toast', '');
+        dateToast.dataset.role = 'day-toast';
+        dateToast.setAttribute('role', 'status');
+        dateToast.setAttribute('aria-live', 'polite');
+        dateToast.hidden = true;
+        const dayCopyBtn = el('button', 'mind-ai-btn');
+        dayCopyBtn.type = 'button';
+        dayCopyBtn.dataset.dayAction = 'copy-day';
+        dayCopyBtn.dataset.ymd = ymd;
+        dayCopyBtn.setAttribute('aria-label', 'Copiar el día');
+        dayCopyBtn.title = 'Copiar el día';
+        dayCopyBtn.innerHTML = SPARKLE_ICON;
+        dateHead.append(
+          el('h2', 'mind-date-heading', formatLongDateUpper(ymd)),
+          dateToast,
+          dayCopyBtn,
+        );
+        groupEl.append(dateHead);
+
         const ul = el('ul', 'mind-entries-list');
         ul.append(...list.map((entry) => renderEntryRow(space, entry)));
         groupEl.append(ul);
@@ -451,7 +459,7 @@ export default {
       if (!space) return;
       const md = formatSpaceForAI(space);
       const ok = await copyTextToClipboard(md);
-      flashSpaceToast(ok ? 'Copiado para IA ✓' : 'No se pudo copiar');
+      flashSpaceToast(ok ? 'Copiado' : 'No se pudo copiar');
     };
 
     const onClearSpace = async () => {
@@ -596,25 +604,7 @@ export default {
       const entry = space.entries.find((item) => item.id === entryId);
       if (!entry) return;
 
-      if (action === 'copy-ai') {
-        const ok = await copyTextToClipboard(formatEntryForAI(space, entry));
-        const toast = li.querySelector('[data-role="entry-toast"]');
-        if (toast) {
-          toast.textContent = ok ? 'Copiado ✓' : 'No se pudo copiar';
-          toast.hidden = false;
-          if (entryCopyTimers.has(entryId)) clearTimeout(entryCopyTimers.get(entryId));
-          entryCopyTimers.set(
-            entryId,
-            setTimeout(() => {
-              if (toast.isConnected) {
-                toast.hidden = true;
-                toast.textContent = '';
-              }
-              entryCopyTimers.delete(entryId);
-            }, 2000),
-          );
-        }
-      } else if (action === 'toggle-xp') {
+      if (action === 'toggle-xp') {
         await toggleMindEntryXp(space.id, entryId);
       } else if (action === 'edit') {
         editingEntryId = entryId;
@@ -622,6 +612,32 @@ export default {
       } else if (action === 'delete') {
         animateAndDeleteEntry(li, space.id, entryId);
       }
+    };
+
+    // Copia todo lo registrado en un día (aunque haya búsqueda activa) y avisa en la cabecera del día.
+    const onDayCopyClick = async (e) => {
+      const btn = e.target.closest('[data-day-action="copy-day"]');
+      if (!btn) return;
+      const space = getActiveSpace();
+      const ymd = btn.dataset.ymd;
+      if (!space || !ymd) return;
+
+      const ok = await copyTextToClipboard(formatDayForAI(space, ymd));
+      const toast = btn.parentElement?.querySelector('[data-role="day-toast"]');
+      if (!toast) return;
+      toast.textContent = ok ? 'Copiado' : 'No se pudo copiar';
+      toast.hidden = false;
+      if (dayCopyTimers.has(ymd)) clearTimeout(dayCopyTimers.get(ymd));
+      dayCopyTimers.set(
+        ymd,
+        setTimeout(() => {
+          if (toast.isConnected) {
+            toast.hidden = true;
+            toast.textContent = '';
+          }
+          dayCopyTimers.delete(ymd);
+        }, 2000),
+      );
     };
 
     const onEntriesSubmit = async (e) => {
@@ -663,6 +679,7 @@ export default {
     entryTextarea.addEventListener('keydown', onEntryKeyDown);
     searchInput.addEventListener('input', onSearchInput);
     entriesGroupsEl.addEventListener('click', onEntriesClick);
+    entriesGroupsEl.addEventListener('click', onDayCopyClick);
     entriesGroupsEl.addEventListener('submit', onEntriesSubmit);
     entriesGroupsEl.addEventListener('keydown', onEntriesKeyDown);
 
@@ -677,8 +694,8 @@ export default {
       resetSpaceConfirms,
       () => {
         if (copySpaceTimer !== null) clearTimeout(copySpaceTimer);
-        for (const t of entryCopyTimers.values()) clearTimeout(t);
-        entryCopyTimers.clear();
+        for (const t of dayCopyTimers.values()) clearTimeout(t);
+        dayCopyTimers.clear();
       },
       () => createSpaceForm.removeEventListener('submit', onCreateSpaceSubmit),
       () => spacesGrid.removeEventListener('click', onSpacesGridClick),
@@ -693,6 +710,7 @@ export default {
       () => entryTextarea.removeEventListener('keydown', onEntryKeyDown),
       () => searchInput.removeEventListener('input', onSearchInput),
       () => entriesGroupsEl.removeEventListener('click', onEntriesClick),
+      () => entriesGroupsEl.removeEventListener('click', onDayCopyClick),
       () => entriesGroupsEl.removeEventListener('submit', onEntriesSubmit),
       () => entriesGroupsEl.removeEventListener('keydown', onEntriesKeyDown),
     ];
