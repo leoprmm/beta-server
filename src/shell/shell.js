@@ -172,8 +172,11 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
         a.href = `#/${m.id}`;
         a.dataset.id = m.id;
         a.dataset.category = cfg?.category ?? 'core';
-        a.innerHTML = `${iconSvg(m.meta.icon ?? m.id)}<span class="nav-label"></span>`;
-        a.querySelector('.nav-label').textContent = m.meta.title;
+        // Solo ícono: el nombre del módulo queda en aria-label/title (lectores de pantalla y hover);
+        // el título visible lo pone cada módulo en su propio encabezado (<h1>) al abrirse.
+        a.innerHTML = iconSvg(m.meta.icon ?? m.id);
+        a.setAttribute('aria-label', m.meta.title);
+        a.title = m.meta.title;
         return a;
       }),
     );

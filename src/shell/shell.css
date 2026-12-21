@@ -266,20 +266,18 @@
   display: none;
 }
 
+/* Solo ícono: objetivo táctil de 44px de alto como mínimo. */
 .nav-item {
   flex: 1 0 auto;
-  min-width: 68px;
+  min-width: 52px;
+  min-height: 44px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 7px 12px;
+  padding: 10px 14px;
   border-radius: 999px;
   color: var(--cat-color, var(--muted));
   text-decoration: none;
-  font-size: 0.72rem;
-  font-weight: 600;
   transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
 }
 
@@ -302,6 +300,43 @@
 
 .nav-icon .cut {
   stroke: currentColor;
+}
+
+/* Medidor del Termómetro: pinta con tokens de tema y nunca se rellena (ni en el item activo). */
+.gauge-seg {
+  fill: none;
+  stroke-width: 3.2;
+  stroke-linecap: butt;
+}
+
+.gauge-seg-1 { stroke: var(--gauge-1); }
+.gauge-seg-2 { stroke: var(--gauge-2); }
+.gauge-seg-3 { stroke: var(--gauge-3); }
+.gauge-seg-4 { stroke: var(--gauge-4); }
+.gauge-seg-5 { stroke: var(--gauge-5); }
+
+.gauge-needle-edge {
+  fill: none;
+  stroke: var(--gauge-needle-edge);
+  stroke-width: 3.6;
+  stroke-linecap: round;
+}
+
+.gauge-needle {
+  fill: none;
+  stroke: var(--gauge-needle);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.gauge-hub-edge {
+  fill: var(--gauge-needle-edge);
+  stroke: none;
+}
+
+.gauge-hub {
+  fill: var(--gauge-needle);
+  stroke: none;
 }
 
 .nav-item.active .nav-icon .cut {
@@ -547,10 +582,8 @@
     flex: none;
     width: 100%;
     min-width: 0;
-    padding: 9px 4px;
+    padding: 11px 4px;
     border-radius: 20px;
-    font-size: 0.6875rem;
-    gap: 3px;
   }
 
   .nav-add {
