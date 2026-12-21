@@ -1,8 +1,15 @@
 import './home.css';
 import { getRollingWeekDays, todayYmd } from '../dateUtils.js';
-import { getTodos, subscribeTodos } from '../todosStore.js';
+import { getTodoById, getTodos, isTodosLoaded, subscribeTodos, toggleTodo } from '../todosStore.js';
 import { createTodoList } from '../../ui/todoList.js';
 import { quickTodoModal } from '../../ui/quickTodoModal.js';
+import {
+  markPostitsDismissed,
+  POSTIT_META_KEY,
+  resolvePostitSession,
+} from './postits.js';
+
+const TAP_DELAY_MS = 260;
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -17,8 +24,14 @@ export default {
   id: 'home',
   meta: { title: 'Home', icon: 'home' },
 
-  mount(container) {
+  mount(container, ctx) {
     let todos = getTodos();
+    let mounted = true;
+    let metaLoaded = false;
+    let postitState = null;
+    let visiblePostitIds = [];
+    const struckIds = new Set();
+    let pendingTap = null; // { id, timer }
 
     container.innerHTML = `
       <section class="home-calendar" aria-label="Próximos 7 días">
@@ -27,6 +40,13 @@ export default {
           <span class="text-muted" data-role="week-hint">Toca un día</span>
         </div>
         <div class="home-calendar-strip" data-role="calendar"></div>
+      </section>
+      <section class="home-postits" data-role="postits-section" aria-label="Notas rápidas" hidden>
+        <div class="home-section-head">
+          <h2>Notas</h2>
+          <span class="home-postit-hint text-muted">1 toque tacha · 2 toques nueva nota</span>
+        </div>
+        <div class="home-postits-grid" data-role="postits-grid"></div>
       </section>
       <section class="home-due">
         <div class="home-section-head">
@@ -37,6 +57,8 @@ export default {
 
     const q = (r) => container.querySelector(`[data-role="${r}"]`);
     const calendarEl = q('calendar');
+    const postitsSection = q('postits-section');
+    const postitsGrid = q('postits-grid');
 
     // Notifica al header del shell cuando se completa una tarea para comentario discreto en vivo.
     const handleToggle = (_item, res) => {
@@ -92,6 +114,151 @@ export default {
       );
     }
 
+    // --- Post-its de notas aleatorias (con cooldown y sin rotar al cambiar de pestaña) ---
+    function renderPostits() {
+      const byId = new Map(todos.map((t) => [t.id, t]));
+      const activeNotes = visiblePostitIds
+        .map((id) => byId.get(id))
+        .filter((t) => t && !t.done && t.dueDate === null);
+
+      if (!activeNotes.length) {
+        postitsSection.hidden = true;
+        postitsGrid.replaceChildren();
+        return;
+      }
+
+      postitsSection.hidden = false;
+      postitsGrid.classList.toggle('is-single', activeNotes.length === 1);
+      postitsGrid.replaceChildren(
+        ...activeNotes.map((note, idx) => {
+          const isStruck = struckIds.has(note.id);
+          const tiltCls = idx % 2 === 0 ? 'is-tilt-left' : 'is-tilt-right';
+          const btn = el('button', `home-postit ${tiltCls}${isStruck ? ' is-struck' : ''}`);
+          btn.type = 'button';
+          btn.dataset.postitId = note.id;
+          btn.setAttribute('aria-pressed', String(isStruck));
+          btn.setAttribute(
+            'aria-label',
+            `${note.title}. ${isStruck ? 'Tachada, se completará al salir de Home.' : 'Un toque para tachar, dos toques para crear nueva nota.'}`,
+          );
+
+          const textEl = el('span', 'home-postit-text', note.title);
+          const footEl = el(
+            'span',
+            'home-postit-foot',
+            isStruck ? '✓ Se completará al salir' : 'Nota',
+          );
+          btn.append(textEl, footEl);
+          return btn;
+        }),
+      );
+    }
+
+    function evaluatePostits() {
+      if (!mounted || !metaLoaded) return;
+      if (!isTodosLoaded() && todos.length === 0) return;
+
+      const { visibleIds, state, shouldPersist } = resolvePostitSession({
+        todos,
+        savedState: postitState,
+      });
+      visiblePostitIds = visibleIds;
+      postitState = state;
+      if (shouldPersist && state) {
+        ctx.repo.setLocalMeta(POSTIT_META_KEY, state).catch(() => {});
+      }
+      renderPostits();
+    }
+
+    function toggleStrike(id) {
+      if (!mounted) return;
+      if (struckIds.has(id)) struckIds.delete(id);
+      else struckIds.add(id);
+      renderPostits();
+    }
+
+    function clearPendingTap() {
+      if (pendingTap) {
+        clearTimeout(pendingTap.timer);
+        pendingTap = null;
+      }
+    }
+
+    function openQuickNoteModal(opener) {
+      quickTodoModal.openCreate({
+        defaultDate: null,
+        heading: 'Nueva nota rápida',
+        placeholder: 'Escribe una nota rápida...',
+        opener,
+      });
+    }
+
+    // Detector limpio de 1 toque vs 2 toques: evita que el doble tap dispare el tachado simple.
+    const onPostitsClick = (e) => {
+      const btn = e.target.closest('[data-postit-id]');
+      if (!btn) return;
+      const id = btn.dataset.postitId;
+      if (!id) return;
+
+      if (pendingTap && pendingTap.id === id) {
+        clearPendingTap();
+        openQuickNoteModal(btn);
+        return;
+      }
+
+      if (pendingTap && pendingTap.id !== id) {
+        const prevId = pendingTap.id;
+        clearPendingTap();
+        toggleStrike(prevId);
+      }
+
+      pendingTap = {
+        id,
+        timer: setTimeout(() => {
+          pendingTap = null;
+          toggleStrike(id);
+        }, TAP_DELAY_MS),
+      };
+    };
+    postitsGrid.addEventListener('click', onPostitsClick);
+
+    // Al salir de Home (cambio de ruta/unmount o cierre de pestaña), confirma las notas tachadas
+    // marcándolas como hechas en todosStore (sin borrarlas de Firestore para no perder datos).
+    function commitStruckNotes() {
+      clearPendingTap();
+      if (!struckIds.size) return;
+      const toCommit = [...struckIds];
+      struckIds.clear();
+
+      if (postitState) {
+        postitState = markPostitsDismissed(postitState, toCommit);
+        ctx.repo.setLocalMeta(POSTIT_META_KEY, postitState).catch(() => {});
+      }
+
+      for (const id of toCommit) {
+        const item = getTodoById(id);
+        if (item && !item.done) {
+          toggleTodo(id);
+        }
+      }
+    }
+
+    window.addEventListener('pagehide', commitStruckNotes);
+
+    ctx.repo
+      .getLocalMeta(POSTIT_META_KEY)
+      .then((saved) => {
+        if (!mounted) return;
+        postitState = saved;
+        metaLoaded = true;
+        evaluatePostits();
+      })
+      .catch(() => {
+        if (!mounted) return;
+        metaLoaded = true;
+        evaluatePostits();
+      });
+
     // Hoy: solo !done && dueDate !== null && dueDate <= hoy (incluye atrasados, nunca notas)
     const list = createTodoList(q('list'), {
       hideDate: true,
@@ -113,9 +280,16 @@ export default {
         todos = docs;
         renderCalendar();
         renderDueNow();
+        evaluatePostits();
       }),
+      () => {
+        mounted = false;
+        commitStruckNotes();
+      },
+      () => window.removeEventListener('pagehide', commitStruckNotes),
       () => list.destroy(),
       () => calendarEl.removeEventListener('click', onCalendarClick),
+      () => postitsGrid.removeEventListener('click', onPostitsClick),
     ];
   },
 
