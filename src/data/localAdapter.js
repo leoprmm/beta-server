@@ -258,6 +258,29 @@ export const localAdapter = {
     return () => listeners.get(k)?.delete(fn);
   },
 
+  // Metadatos locales por usuario (ej. cooldown de post-its en Home) en localStorage.
+  async getLocalMeta(uid, metaName) {
+    try {
+      return read(`${ROOT}:users/${uid}/meta/${metaName}`);
+    } catch {
+      return null;
+    }
+  },
+
+  async setLocalMeta(uid, metaName, value) {
+    const payload = {
+      ...value,
+      schemaVersion: SCHEMA_VERSION,
+      updatedAt: Date.now(),
+    };
+    try {
+      localStorage.setItem(`${ROOT}:users/${uid}/meta/${metaName}`, JSON.stringify(payload));
+    } catch {
+      // Ignora fallo de cuota/modo privado sin romper la UI.
+    }
+    return payload;
+  },
+
   async createTellMessage(data) {
     const now = Date.now();
     const id = newId();

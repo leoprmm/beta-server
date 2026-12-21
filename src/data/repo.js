@@ -137,4 +137,13 @@ export const repo = {
   subscribeTellMessages(fn, onError) {
     return activeAdapter.subscribeTellMessages(fn, onError);
   },
+
+  // Metadatos ligeros en localStorage aislados por usuario (ej. cooldown de post-its en Home).
+  async getLocalMeta(metaName) {
+    return localAdapter.getLocalMeta(uidOf(), metaName);
+  },
+
+  async setLocalMeta(metaName, value) {
+    return localAdapter.setLocalMeta(uidOf(), metaName, value);
+  },
 };
