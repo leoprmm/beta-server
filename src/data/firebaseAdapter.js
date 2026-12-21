@@ -242,6 +242,28 @@ export const firebaseAdapter = {
     });
   },
 
+  // Lectura-modificación-escritura atómica sobre users/{uid}: el updater recibe el documento actual
+  // del servidor y devuelve un patch (o null si no hay nada que escribir). Así dos dispositivos
+  // activos a la vez se consolidan sobre el mismo perfil en vez de pisarse con valores viejos.
+  // El updater debe ser puro: Firestore puede reintentar la transacción.
+  async updateProfileAtomic(uid, updater) {
+    const database = assertDb();
+    return runTransaction(database, async (tx) => {
+      const ref = userRef(uid);
+      const snap = await tx.get(ref);
+      const current = snap.exists() ? { ...snap.data(), uid: snap.id } : null;
+      const patch = updater(current);
+      if (!patch || !Object.keys(patch).length) return { patch: null, profile: current };
+      const payload = stripUndefined({
+        ...patch,
+        schemaVersion: SCHEMA_VERSION,
+        updatedAt: Date.now(),
+      });
+      tx.set(ref, payload, { merge: true });
+      return { patch: payload, profile: { ...(current ?? {}), ...payload, uid } };
+    });
+  },
+
   // Listado bajo demanda de usuarios para el módulo admin Track.
   async listAllUsers() {
     const snap = await getDocs(usersColRef());

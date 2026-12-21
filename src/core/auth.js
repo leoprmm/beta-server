@@ -13,7 +13,7 @@ import { auth, isFirebaseConfigured } from '../data/firebase.js';
 import { repo } from '../data/repo.js';
 import { getCurrentUser, setCurrentUser } from './user.js';
 import { DEFAULT_PET_ID } from './petCatalog.js';
-import { computeDailyStreak } from './streaks.js';
+import { buildStreakPatch } from './streaks.js';
 
 export const isAuthEnabled = isFirebaseConfigured && Boolean(auth);
 export const ADMIN_EMAILS = ['leoprzdelacrz@gmail.com'];
@@ -150,28 +150,35 @@ export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
     if (email && existing.email !== email) patch.email = email;
   }
 
-  let streak = {
+  const streakFallback = {
     streakCurrent: Math.max(0, Math.floor(Number(existing?.streakCurrent) || 0)),
     streakBest: Math.max(0, Math.floor(Number(existing?.streakBest) || 0)),
     lastActiveDate: existing?.lastActiveDate ?? null,
     lastSeenAt: typeof existing?.lastSeenAt === 'number' ? existing.lastSeenAt : 0,
     changed: false,
   };
-
-  if (isHydrated) {
-    streak = computeDailyStreak(existing ?? {}, new Date());
-    if (streak.changed) {
-      patch.streakCurrent = streak.streakCurrent;
-      patch.streakBest = streak.streakBest;
-      patch.lastActiveDate = streak.lastActiveDate;
-      patch.lastSeenAt = streak.lastSeenAt;
-    }
-  }
+  let streak = { ...streakFallback };
 
   if (Object.keys(patch).length > 0) {
     await repo.saveProfile(patch).catch((err) => {
-      console.error('[auth] error al sincronizar perfil/rachas:', err);
+      console.error('[auth] error al sincronizar perfil:', err);
     });
+  }
+
+  if (isHydrated) {
+    const now = new Date();
+    try {
+      // Atómico sobre users/{uid}: el perfil es único por usuario, así que dos dispositivos que
+      // abren a la vez se consolidan (no duplican el día de racha ni pisan la última conexión).
+      await repo.updateProfileAtomic((current) => {
+        const result = buildStreakPatch(current, now);
+        streak = result.next;
+        return result.patch;
+      });
+    } catch (err) {
+      console.error('[auth] error al sincronizar rachas:', err);
+      streak = { ...streakFallback };
+    }
   }
 
   return {
