@@ -7,12 +7,14 @@ export const ICONS = {
   store: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   rank: '<rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="16" y="14" width="4" height="6" rx="1"/>',
   stonks: '<path d="M3 18l6-7 4 4 8-9v12H3z"/>',
+  thermometer: '<path d="M14.5 14.6V5a2.5 2.5 0 0 0-5 0v9.6a4 4 0 1 0 5 0z"/><path d="M12 7v8"/><circle cx="12" cy="17" r="1"/>',
   default: '<circle cx="12" cy="12" r="9"/>',
 };
 
 export function iconSvg(name) {
   const body = ICONS[name] ?? ICONS.default;
-  return `<svg class="nav-icon" viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const monochrome = name === 'thermometer' ? ' nav-icon-outline' : '';
+  return `<svg class="nav-icon${monochrome}" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
 export const PLUS_ICON =

@@ -1,6 +1,6 @@
 import { repo } from '../data/repo.js';
 
-export const THEMES = ['negro', 'og', 'pixel'];
+export const THEMES = ['negro', 'blanco', 'og', 'pixel'];
 export const DEFAULT_THEME = 'negro';
 
 const COLLECTION = 'settings';

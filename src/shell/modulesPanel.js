@@ -1,6 +1,7 @@
 import { listModules } from '../registry.js';
 import { PROTECTED_ID } from '../core/modulesPrefs.js';
 import { iconSvg } from './icons.js';
+import { subscribeStats } from '../core/progression.js';
 
 // Panel (sheet) para activar o desactivar módulos y cerrar sesión. Solo anima transform y opacity.
 export function createModulesPanel({ getEnabled, onToggle, userEmail = '', onLogout = null }) {
@@ -37,6 +38,8 @@ export function createModulesPanel({ getEnabled, onToggle, userEmail = '', onLog
   let entries = null;
   let isOpen = false;
   let opener = null;
+  let level = 1;
+  let offStats = null;
 
   function renderRows() {
     const enabled = new Set(getEnabled());
@@ -45,6 +48,8 @@ export function createModulesPanel({ getEnabled, onToggle, userEmail = '', onLog
         const li = document.createElement('li');
         li.className = 'sheet-row';
         const locked = id === PROTECTED_ID;
+        const requiredLevel = module.meta.minLevel ?? 1;
+        const levelLocked = !locked && !core && requiredLevel > level;
         const on = enabled.has(id);
         li.innerHTML = `
           ${iconSvg(module.meta.icon ?? id)}
@@ -54,11 +59,20 @@ export function createModulesPanel({ getEnabled, onToggle, userEmail = '', onLog
           </div>
           <button type="button" class="switch" role="switch" data-id="${id}"></button>`;
         li.querySelector('strong').textContent = module.meta.title;
-        li.querySelector('.text-muted').textContent = locked ? 'Inicio · siempre activo' : core ? 'Core' : 'Opcional';
+        li.querySelector('.text-muted').textContent =
+          locked
+            ? 'Inicio · siempre activo'
+            : levelLocked
+              ? `Bloqueado · requiere Nivel ${requiredLevel}`
+              : core
+                ? 'Core'
+                : module.meta.category
+                  ? `${module.meta.category} · Opcional`
+                  : 'Opcional';
         const sw = li.querySelector('.switch');
         sw.setAttribute('aria-checked', String(on));
         sw.setAttribute('aria-label', `${on ? 'Quitar' : 'Agregar'} ${module.meta.title}`);
-        sw.disabled = locked;
+        sw.disabled = locked || levelLocked;
         sw.innerHTML = '<span class="switch-knob"></span>';
         return li;
       }),
@@ -80,7 +94,12 @@ export function createModulesPanel({ getEnabled, onToggle, userEmail = '', onLog
 
   async function open(openerEl) {
     opener = openerEl ?? null;
-    entries ??= await listModules();
+    entries ??= listModules();
+    offStats?.();
+    offStats = subscribeStats((stats) => {
+      level = stats.level ?? 1;
+      if (isOpen) renderRows();
+    });
     renderRows();
     setOpen(true);
     closeBtn.focus();
@@ -118,6 +137,7 @@ export function createModulesPanel({ getEnabled, onToggle, userEmail = '', onLog
     open,
     close,
     destroy() {
+      offStats?.();
       document.removeEventListener('keydown', onKey);
       backdrop.remove();
       sheet.remove();

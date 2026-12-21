@@ -1,7 +1,7 @@
 import './home.css';
 import { getCurrentWeekDays, todayYmd } from '../dateUtils.js';
 import { computeStreak, subscribeStats, XP_PER_LEVEL } from '../progression.js';
-import { subscribeTodos, getTodos, isTodosLoaded } from '../todosStore.js';
+import { subscribeTodos, getTodos, isTodosLoaded, toggleTodo } from '../todosStore.js';
 import { createTodoList } from '../../ui/todoList.js';
 import { quickTodoModal } from '../../ui/quickTodoModal.js';
 import { petMenu } from '../../ui/petMenu.js';
@@ -41,6 +41,7 @@ export default {
         <button type="button" class="monito-btn" data-role="monito" aria-label="Abrir acciones del monito" aria-haspopup="dialog" aria-expanded="false" aria-controls="${petMenu.id}">${AVATAR}</button>
         <p class="monito-bubble" data-role="bubble"></p>
       </section>
+      <section class="home-postit-wrap" data-role="postit-wrap" aria-live="polite"></section>
       <section class="card home-stats" aria-label="Progreso">
         <div class="home-stats-row">
           <strong>Nivel <span data-role="level">1</span></strong>
@@ -71,6 +72,7 @@ export default {
     const monitoBtn = q('monito');
     const calendarEl = q('calendar');
     const themesEl = q('themes');
+    const postitWrap = q('postit-wrap');
 
     // --- Monito ---
     function speak(text) {
@@ -106,6 +108,86 @@ export default {
     monitoBtn.addEventListener('click', onMonitoClick);
     monitoBtn.addEventListener('animationend', onMonitoEnd);
     speak(monito.greeting());
+
+    // --- Post-it aleatoria: una sola nota, con una selección estable durante su cooldown ---
+    const POSTIT_COOLDOWN_MS = 30 * 60 * 1000;
+    let postitItem = null;
+    let postitClickTimer = null;
+
+    function randomPostit(items) {
+      if (!items.length) return null;
+      return items[Math.floor(Math.random() * items.length)];
+    }
+
+    async function selectPostit(items) {
+      const notes = items.filter((t) => t.dueDate === null && !t.done);
+      if (!notes.length) {
+        postitItem = null;
+        postitWrap.replaceChildren();
+        return;
+      }
+
+      const state = await repo.get('settings', 'postitSelection');
+      const now = Date.now();
+      const sameCooldown =
+        state?.until > now &&
+        state?.itemId &&
+        notes.some((note) => note.id === state.itemId);
+      const chosen = sameCooldown
+        ? notes.find((note) => note.id === state.itemId)
+        : randomPostit(notes);
+
+      if (!chosen) return;
+      postitItem = chosen;
+
+      if (!sameCooldown) {
+        await repo.save('settings', {
+          id: 'postitSelection',
+          itemId: chosen.id,
+          until: now + POSTIT_COOLDOWN_MS,
+        });
+      }
+      renderPostit();
+    }
+
+    function renderPostit() {
+      if (!postitItem) {
+        postitWrap.replaceChildren();
+        return;
+      }
+
+      const note = el('button', 'home-postit');
+      note.type = 'button';
+      note.setAttribute('aria-label', `Nota: ${postitItem.title}. Un clic para tachar, doble clic para añadir.`);
+      const tape = el('span', 'home-postit-tape');
+      tape.setAttribute('aria-hidden', 'true');
+      const text = el('span', 'home-postit-text', postitItem.title);
+      note.append(tape, text);
+
+      note.addEventListener('click', () => {
+        if (postitClickTimer) return;
+        postitClickTimer = setTimeout(async () => {
+          postitClickTimer = null;
+          if (!postitItem) return;
+          await toggleTodo(postitItem.id);
+        }, 220);
+      });
+      note.addEventListener('dblclick', (event) => {
+        event.preventDefault();
+        if (postitClickTimer) {
+          clearTimeout(postitClickTimer);
+          postitClickTimer = null;
+        }
+        quickTodoModal.openCreate({
+          defaultDate: null,
+          heading: 'Nueva nota',
+          placeholder: 'Escribe una nota rápida...',
+          opener: note,
+        });
+      });
+
+      postitWrap.replaceChildren(note);
+    }
 
     // --- Temas ---
     const themeButtons = theme.list().map((name) => {
@@ -198,6 +280,7 @@ export default {
         todos = docs;
         renderCalendar();
         renderDueNow();
+        selectPostit(docs);
       }),
       subscribeStats((s) => {
         q('level').textContent = s.level;
@@ -212,6 +295,12 @@ export default {
       () => monitoBtn.removeEventListener('animationend', onMonitoEnd),
       () => themesEl.removeEventListener('click', onThemeClick),
       () => calendarEl.removeEventListener('click', onCalendarClick),
+      () => {
+        if (postitClickTimer) clearTimeout(postitClickTimer);
+        postitClickTimer = null;
+        postitItem = null;
+        postitWrap.replaceChildren();
+      },
     ];
   },
 

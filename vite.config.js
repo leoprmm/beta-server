@@ -4,6 +4,47 @@ import { VitePWA } from 'vite-plugin-pwa'
 // https://vite.dev/config/
 export default defineConfig({
   base: '/beta-server/',
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          minSize: 20000,
+          groups: [
+            {
+              name: 'firebase-app',
+              test: /node_modules[\\/]firebase[\\/]app/,
+              maxSize: 220000,
+              priority: 30,
+            },
+            {
+              name: 'firebase-auth',
+              test: /node_modules[\\/](?:@firebase[\\/]auth|firebase[\\/]auth)/,
+              maxSize: 220000,
+              priority: 30,
+            },
+            {
+              name: 'firebase-firestore',
+              test: /node_modules[\\/]@firebase[\\/]firestore/,
+              maxSize: 220000,
+              priority: 30,
+            },
+            {
+              name: 'firebase',
+              test: /node_modules[\\/](?:firebase|@firebase)\//,
+              maxSize: 220000,
+              priority: 20,
+            },
+            {
+              name: 'vendor',
+              test: /node_modules/,
+              maxSize: 220000,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
+  },
   devtools: {
     // Remove this `apply` property to enable devtools for build as well
     apply: 'serve',

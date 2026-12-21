@@ -105,6 +105,11 @@
   fill: currentColor;
 }
 
+.nav-item.active .nav-icon.nav-icon-outline,
+.nav-icon.nav-icon-outline {
+  fill: none;
+}
+
 .nav-icon .cut {
   stroke: currentColor;
 }

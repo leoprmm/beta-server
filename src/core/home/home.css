@@ -43,6 +43,66 @@
   animation: bubble-pop 0.3s ease-out;
 }
 
+.home-postit-wrap {
+  min-height: 0;
+  display: grid;
+  justify-items: center;
+}
+
+.home-postit {
+  position: relative;
+  width: min(280px, calc(100% - 24px));
+  min-height: 112px;
+  padding: 26px 18px 18px;
+  overflow: hidden;
+  background: var(--postit-bg);
+  color: var(--postit-fg);
+  border: 1px solid var(--postit-border);
+  border-radius: 4px 4px 10px 4px;
+  box-shadow: var(--shadow), 5px 7px 0 rgb(0 0 0 / 0.06);
+  transform: rotate(-1.25deg);
+  transition: transform 0.18s ease, opacity 0.18s ease;
+  text-align: left;
+}
+
+.home-postit::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 18px;
+  height: 18px;
+  background: var(--postit-fold);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  border-top-left-radius: 3px;
+}
+
+.home-postit:hover,
+.home-postit:focus-visible,
+.home-postit:active {
+  transform: rotate(0deg) translateY(-2px);
+}
+
+.home-postit-tape {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 64px;
+  height: 16px;
+  background: var(--postit-tape);
+  border: 1px solid var(--postit-tape-border);
+  transform: translateX(-50%) rotate(-2deg);
+  opacity: 0.9;
+}
+
+.home-postit-text {
+  display: block;
+  font-family: "Segoe Print", "Comic Sans MS", "Trebuchet MS", sans-serif;
+  font-size: 1rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 @keyframes monito-bounce {
   0% { transform: scale(1) rotate(0); }
   40% { transform: scale(1.12) rotate(-6deg); }
