@@ -1,7 +1,6 @@
 // Lista reutilizable de To do con reconciliación ligera por id (evita parpadeos al marcar/crear).
 import './todoList.css';
 import { formatDateShort, todayYmd } from '../core/dateUtils.js';
-import { awardedAmountOf, rewardForTodo } from '../core/progression.js';
 import { deleteTodo, toggleTodo } from '../core/todosStore.js';
 
 const DELETE_EXIT_MS = 220;
@@ -123,10 +122,8 @@ export function createTodoList(
       metaEl.hidden = true;
     }
 
-    const r = rewardForTodo(item);
-    const awarded = awardedAmountOf(item);
-    const xpLabel = item.done ? `✓ ${awarded.xp || r.xp} XP` : `+${r.xp} XP`;
-    if (xpBtn.textContent !== xpLabel) xpBtn.textContent = xpLabel;
+    // El botón solo dice "XP"; el estado hecho se distingue por aria-pressed (outline) y la tarjeta .is-done.
+    if (xpBtn.textContent !== 'XP') xpBtn.textContent = 'XP';
     xpBtn.setAttribute('aria-pressed', String(item.done));
     xpBtn.title = item.done ? 'Desmarcar (revierte XP y monedas)' : 'Completar';
   }

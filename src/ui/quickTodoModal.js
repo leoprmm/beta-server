@@ -238,7 +238,7 @@ function configureDay(dateYmd) {
   titleEl.textContent = formatDayHeading(dateYmd);
   pillEl.hidden = dateYmd !== todayYmd();
   titleInput.value = '';
-  titleInput.placeholder = 'Nuevo To do para este día...';
+  titleInput.placeholder = 'to do';
   dateInput.value = dateYmd;
   laterBtn.hidden = true;
   cancelBtn.hidden = true;
@@ -258,7 +258,7 @@ function configureEdit(item) {
   titleEl.textContent = 'Editar To do';
   pillEl.hidden = true;
   titleInput.value = item.title;
-  titleInput.placeholder = 'Título del To do';
+  titleInput.placeholder = 'to do';
   dateInput.value = item.dueDate ?? '';
   laterBtn.hidden = false;
   cancelBtn.hidden = false;
@@ -283,7 +283,7 @@ function openDay(dateYmd, { opener = null, onToggle = null } = {}) {
 function openCreate({
   defaultDate = null,
   heading = 'Nuevo To do',
-  placeholder = '¿Qué tienes en mente?',
+  placeholder = 'to do',
   showLaterShortcut = false,
   opener = null,
 } = {}) {

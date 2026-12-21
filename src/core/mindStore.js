@@ -406,6 +406,24 @@ export function formatSpaceForAI(space, now = new Date()) {
   return lines.join('\n');
 }
 
+// Formatea todas las entradas de un día local ("YYYY-MM-DD") de un espacio, con el mismo formato que el espacio completo.
+export function formatDayForAI(space, ymd) {
+  const title = space?.title || 'Sin título';
+  const entries = (space?.entries ?? [])
+    .filter((e) => toLocalYmd(new Date(e.createdAt)) === ymd)
+    .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+
+  const lines = [`# ${title}`, `## ${formatLongDateUpper(ymd)}`];
+  if (!entries.length) {
+    lines.push('_Sin entradas este día._');
+    return lines.join('\n');
+  }
+  for (const entry of entries) {
+    lines.push(`- [${formatTimeHm(new Date(entry.createdAt))}] ${entry.text}`);
+  }
+  return lines.join('\n');
+}
+
 // Formatea una entrada individual con su contexto ([Espacio · Fecha Hora]) lista para pegar en una IA.
 export function formatEntryForAI(space, entry) {
   const title = space?.title || 'Mind';
