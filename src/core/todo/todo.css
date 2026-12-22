@@ -45,12 +45,14 @@
   display: none;
 }
 
-.todo-create-btn {
-  margin: 10px 0 2px;
-  justify-self: start;
-  min-height: 38px;
+.todo-add-btn {
+  flex: none;
+  min-height: 36px;
+  padding: 0 16px;
+  letter-spacing: 0.04em;
 }
 
-.todo-create-btn[hidden] {
-  display: none;
+.todo-clear-btn {
+  justify-self: start;
+  margin: 8px 0 0;
 }

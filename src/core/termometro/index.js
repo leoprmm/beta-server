@@ -1,4 +1,4 @@
-// Módulo core Termómetro: eventos con cuenta regresiva, importancia (1-5) y progreso (placeholder V1).
+// Módulo core Risk (antes Termómetro; id y colección se conservan): eventos con cuenta regresiva, importancia (1-5) y progreso (placeholder V1).
 // Persiste en users/{uid}/termometroEvents vía ctx.repo (sin Firebase/localStorage directos).
 // Un solo setInterval mientras el módulo está montado; se destruye en unmount().
 import './termometro.css';
@@ -67,7 +67,7 @@ let cleanup = [];
 
 export default {
   id: 'termometro',
-  meta: { title: 'Termómetro', icon: 'termometro' },
+  meta: { title: 'Risk', icon: 'termometro' },
 
   mount(container, ctx) {
     let events = [];
@@ -83,15 +83,15 @@ export default {
     let modalOpen = false;
     let editingId = null;
     let importance = DEFAULT_IMPORTANCE;
-    let openerEditId = null; // id del evento cuyo botón "editar" abrió el modal (null = botón "+ Nuevo")
+    let openerEditId = null; // id del evento cuyo botón "editar" abrió el modal (null = botón "ADD")
 
     container.innerHTML = `
       <header class="termo-head">
         <div class="termo-title-wrap">
           <span class="termo-logo" aria-hidden="true">${iconSvg('termometro', 38)}</span>
-          <h1>Termómetro</h1>
+          <h1>Risk</h1>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" data-role="add">+ Nuevo</button>
+        <button type="button" class="btn btn-primary btn-sm" data-role="add" aria-label="Agregar evento">ADD</button>
       </header>
       <p class="termo-sub text-muted">Cuenta regresiva de tus eventos importantes</p>
       <p class="termo-error" data-role="error" role="alert" hidden></p>
@@ -416,7 +416,7 @@ export default {
       }
       if (!events.length) {
         listEl.replaceChildren(
-          el('li', 'termo-empty text-muted', 'Aún no hay eventos. Agrega el primero con "+ Nuevo".'),
+          el('li', 'termo-empty text-muted', 'Aún no hay eventos. Agrega el primero con "ADD".'),
         );
         return;
       }

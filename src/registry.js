@@ -10,7 +10,7 @@ const ENTERTAINMENT_START_LEVEL = 2;
 
 export const MODULE_CATEGORIES = [
   { id: 'core', label: 'Core' },
-  { id: 'entretenimiento', label: 'Entretenimiento' },
+  { id: 'entretenimiento', label: 'Fun' },
   { id: 'leo', label: 'LEO' },
   { id: 'admin', label: 'Admin' },
 ];
@@ -35,10 +35,12 @@ const builtInModules = {
     defaultEnabled: true,
   },
   // Core opcional: se activa desde el panel "+" (no cambia el nav de usuarios existentes ni nuevos).
+  // Risk (antes "Termómetro"): se conserva el id 'termometro' y la colección 'termometroEvents'
+  // para no perder los módulos activados ni los eventos ya guardados.
   termometro: {
     loader: () => import('./core/termometro/index.js'),
     category: 'core',
-    meta: { title: 'Termómetro', icon: 'termometro' },
+    meta: { title: 'Risk', icon: 'termometro' },
     defaultEnabled: false,
   },
   store: {

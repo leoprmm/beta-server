@@ -81,20 +81,6 @@
   line-height: 1.3;
 }
 
-.shell-comment {
-  font-size: 0.8125rem;
-  line-height: 1.35;
-}
-
-.shell-comment.is-pop {
-  animation: comment-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes comment-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 /* Mascota libre de cuerpo completo (sin marco, borde ni círculo) posada sobre el extremo derecho de la barra */
 .pet-perch-btn {
   flex: none;
@@ -692,7 +678,6 @@
   .login-card,
   .view.view-enter,
   .pet-perch-btn.bounce,
-  .shell-comment.is-pop,
   .xp-fill::after,
   .pet-perch-btn {
     animation: none;

@@ -44,7 +44,7 @@ function ensureMounted() {
   dialog.innerHTML = `
     <div class="mind-space-picker-head">
       <div>
-        <h2 id="mind-space-picker-title">Guardar nota en Mind</h2>
+        <h2 id="mind-space-picker-title">Mover nota a Mind</h2>
         <p class="mind-space-picker-preview text-muted" data-role="preview"></p>
       </div>
       <button type="button" class="btn btn-sm btn-ghost" data-role="close">Cerrar</button>

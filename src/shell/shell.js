@@ -10,8 +10,8 @@ import {
 import { sanitize, sanitizeUnlocked, saveModulesPrefs } from '../core/modulesPrefs.js';
 import { canAccessModule } from '../core/access.js';
 import { getCachedStats, subscribeStats, XP_PER_LEVEL } from '../core/progression.js';
-import { getTodos, isTodosLoaded, subscribeTodos } from '../core/todosStore.js';
-import { getPetHeaderParts } from '../core/petDialogue.js';
+import { getTodos, isTodosLoaded } from '../core/todosStore.js';
+import { getHeaderGreeting } from '../core/petDialogue.js';
 import { renderPetFigure } from '../core/petCatalog.js';
 import {
   changePassword,
@@ -22,7 +22,7 @@ import {
 import { getCurrentUser } from '../core/user.js';
 import { quickTodoModal } from '../ui/quickTodoModal.js';
 import { petMenu } from '../ui/petMenu.js';
-import { formatUnlockMessage, petUnlockToast } from '../ui/petUnlockToast.js';
+import { petUnlockToast } from '../ui/petUnlockToast.js';
 import { xpToast } from '../ui/xpToast.js';
 
 export const FIRE_ICON = `
@@ -36,9 +36,6 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
   let unlocked = sanitizeUnlocked(unlockedModules);
   let activeId = null;
   let unmounted = false;
-  let todos = getTodos();
-  let commentOverride = '';
-  let commentTimer = null;
 
   ctx.user.enabledModules = enabled;
 
@@ -65,7 +62,6 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
           </div>
           <div class="shell-greeting-wrap">
             <p class="shell-greeting" data-role="greeting"></p>
-            <p class="shell-comment text-muted" data-role="comment"></p>
           </div>
         </div>
         <button
@@ -100,7 +96,6 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
 
   const petBtn = root.querySelector('[data-role="pet"]');
   const greetingEl = root.querySelector('[data-role="greeting"]');
-  const commentEl = root.querySelector('[data-role="comment"]');
   const levelEl = root.querySelector('[data-role="level"]');
   const xpEl = root.querySelector('[data-role="xp"]');
   const streakEl = root.querySelector('[data-role="streak"]');
@@ -109,35 +104,11 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
   const addBtn = root.querySelector('[data-role="add"]');
   const view = root.querySelector('#view');
 
-  function clearCommentTimer() {
-    if (commentTimer !== null) {
-      clearTimeout(commentTimer);
-      commentTimer = null;
-    }
-  }
-
   function renderHeaderGreeting() {
     const user = getCurrentUser();
-    const { greeting, comment } = getPetHeaderParts({
+    greetingEl.textContent = getHeaderGreeting({
       username: user?.username || user?.displayName || '',
-      todos,
     });
-    greetingEl.textContent = greeting;
-    commentEl.textContent = commentOverride || comment;
-  }
-
-  function flashHeaderComment(text, durationMs = 3600) {
-    clearCommentTimer();
-    commentOverride = text;
-    commentEl.textContent = text;
-    commentEl.classList.remove('is-pop');
-    void commentEl.offsetWidth;
-    commentEl.classList.add('is-pop');
-    commentTimer = setTimeout(() => {
-      commentOverride = '';
-      commentTimer = null;
-      if (!unmounted) renderHeaderGreeting();
-    }, durationMs);
   }
 
   function bouncePet() {
@@ -276,27 +247,20 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
 
   // Listeners reactivos del header (nombre/mascota actualizados, tarea completada, módulo desbloqueado)
   const onUserUpdated = () => {
-    clearCommentTimer();
-    commentOverride = '';
     petBtn.innerHTML = renderPetFigure(getCurrentUser()?.equippedPet, {
       className: 'pet-perch-svg',
       height: 60,
     });
     renderHeaderGreeting();
   };
-  const onTodoCompleted = () => {
-    flashHeaderComment(ctx.monito.say('todoComplete'), 2800);
-  };
   // TODO(petGuide.js): Punto exacto para encadenar el tour interactivo guiado desde el monito.
   const onModuleUnlocked = (e) => {
-    const { moduleId, level } = e?.detail ?? {};
+    const { moduleId } = e?.detail ?? {};
     if (!moduleId) return;
     bouncePet();
-    flashHeaderComment(formatUnlockMessage(moduleId, level ?? 2), 4500);
   };
 
   window.addEventListener('lighter:user-updated', onUserUpdated);
-  window.addEventListener('lighter:todo-completed', onTodoCompleted);
   window.addEventListener('lighter:module-unlocked', onModuleUnlocked);
 
   petUnlockToast.mount();
@@ -305,11 +269,6 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
   renderHeaderGreeting();
   await renderNav();
   await router.start();
-
-  const unsubTodos = subscribeTodos((docs) => {
-    todos = docs;
-    renderHeaderGreeting();
-  });
 
   const unsubStats = subscribeStats((stats) => {
     const prevLevel = currentLevel;
@@ -339,11 +298,8 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
     syncModules,
     unmount() {
       unmounted = true;
-      clearCommentTimer();
-      unsubTodos();
       unsubStats();
       window.removeEventListener('lighter:user-updated', onUserUpdated);
-      window.removeEventListener('lighter:todo-completed', onTodoCompleted);
       window.removeEventListener('lighter:module-unlocked', onModuleUnlocked);
       window.removeEventListener('lighter:xp-gained', onXpGained);
       petBtn.removeEventListener('click', onPetClick);
