@@ -44,3 +44,13 @@
 .todo-clear-btn[hidden] {
   display: none;
 }
+
+.todo-create-btn {
+  margin: 10px 0 2px;
+  justify-self: start;
+  min-height: 38px;
+}
+
+.todo-create-btn[hidden] {
+  display: none;
+}

@@ -1,7 +1,7 @@
 // Módulo Mind: espacios/temas + entradas fechadas + exportación estructurada para IA.
 // Usa exclusivamente mindStore.js (users/{uid}/mindSpaces/{spaceId}) y progression.js vía store.
 import './mind.css';
-import { formatDmy, formatLongDateUpper, formatTimeHm, toLocalYmd } from '../dateUtils.js';
+import { formatDmy, formatLongDateUpper, formatTimeHm, todayYmd, toLocalYmd } from '../dateUtils.js';
 import {
   addMindEntry,
   clearMindSpaceEntries,
@@ -328,6 +328,16 @@ export default {
       const timeEl = el('span', 'mind-entry-time text-muted', formatTimeHm(entry.createdAt));
       const textEl = el('p', 'mind-entry-text', entry.text);
       main.append(timeEl, textEl);
+      if (entry.dueDate) {
+        const dueEl = el(
+          'span',
+          'mind-entry-due text-muted',
+          entry.dueDate === todayYmd()
+            ? 'Para hoy'
+            : `Para el ${formatDmy(entry.dueDate)}`,
+        );
+        main.append(dueEl);
+      }
 
       const actions = el('div', 'mind-entry-actions');
 

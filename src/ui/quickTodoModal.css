@@ -111,6 +111,14 @@
   gap: 8px;
 }
 
+.qmodal-form.is-pending .qmodal-footer {
+  justify-content: flex-start;
+}
+
+.qmodal-form.is-pending [data-role='cancel'] {
+  display: none;
+}
+
 .qmodal-day-list[hidden],
 .qmodal-form [hidden] {
   display: none;

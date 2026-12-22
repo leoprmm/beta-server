@@ -346,6 +346,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+.mind-entry-due {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
 .mind-entry-text {
   font-size: 0.9375rem;
   line-height: 1.45;

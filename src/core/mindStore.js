@@ -28,6 +28,8 @@ function normalizeEntry(raw) {
     createdAt: typeof raw?.createdAt === 'number' ? raw.createdAt : Date.now(),
     xpAwarded: Boolean(raw?.xpAwarded),
     rewardedXp: typeof raw?.rewardedXp === 'number' ? raw.rewardedXp : 0,
+    todoId: typeof raw?.todoId === 'string' ? raw.todoId : null,
+    dueDate: typeof raw?.dueDate === 'string' ? raw.dueDate : null,
   };
 }
 
@@ -300,7 +302,7 @@ export async function deleteMindSpace(id) {
   return true;
 }
 
-export async function addMindEntry(spaceId, text) {
+export async function addMindEntry(spaceId, text, meta = {}) {
   const clean = String(text ?? '').trim();
   if (!clean) return null;
   const now = Date.now();
@@ -310,6 +312,8 @@ export async function addMindEntry(spaceId, text) {
     createdAt: now,
     xpAwarded: false,
     rewardedXp: 0,
+    todoId: typeof meta.todoId === 'string' ? meta.todoId : null,
+    dueDate: typeof meta.dueDate === 'string' ? meta.dueDate : null,
   });
 
   const updated = mutateSpace(
@@ -324,8 +328,8 @@ export async function addMindEntry(spaceId, text) {
   return updated ? entry : null;
 }
 
-export async function updateMindEntry(spaceId, entryId, text) {
-  const clean = String(text ?? '').trim();
+export async function updateMindEntry(spaceId, entryId, text, patch = {}) {
+  const clean = typeof text === 'string' ? text.trim() : '';
   if (!clean) return null;
   return mutateSpace(
     spaceId,
@@ -333,12 +337,57 @@ export async function updateMindEntry(spaceId, entryId, text) {
       if (!cur.entries.some((e) => e.id === entryId)) return null;
       return {
         ...cur,
-        entries: cur.entries.map((e) => (e.id === entryId ? { ...e, text: clean } : e)),
+        entries: cur.entries.map((e) =>
+          e.id === entryId
+            ? {
+                ...e,
+                text: clean,
+                todoId: patch.todoId !== undefined ? patch.todoId : e.todoId,
+                dueDate: patch.dueDate !== undefined ? patch.dueDate : e.dueDate,
+              }
+            : e
+        ),
         updatedAt: Date.now(),
       };
     },
     'error al editar entrada',
   );
+}
+
+export async function moveMindEntry(fromSpaceId, entryId, toSpaceId, todo) {
+  const from = getMindSpaceById(fromSpaceId);
+  const entry = from?.entries.find((item) => item.id === entryId);
+  if (!entry || fromSpaceId === toSpaceId) return entry;
+  const to = getMindSpaceById(toSpaceId);
+  if (!to) return null;
+
+  const nextEntry = normalizeEntry({
+    ...entry,
+    text: todo?.title ?? entry.text,
+    todoId: todo?.id ?? entry.todoId,
+    dueDate: todo?.dueDate ?? entry.dueDate ?? null,
+  });
+
+  const now = Date.now();
+  mutateSpace(
+    fromSpaceId,
+    (cur) => ({
+      ...cur,
+      entries: cur.entries.filter((item) => item.id !== entryId),
+      updatedAt: now,
+    }),
+    'error al mover entrada desde Mind',
+  );
+  mutateSpace(
+    toSpaceId,
+    (cur) => ({
+      ...cur,
+      entries: [...cur.entries.filter((item) => item.id !== entryId), nextEntry],
+      updatedAt: now,
+    }),
+    'error al mover entrada a Mind',
+  );
+  return nextEntry;
 }
 
 // Otorga o revierte XP de una entrada usando la misma mecánica reversible de Lighter.
@@ -453,7 +502,10 @@ export function formatSpaceForAI(space, now = new Date()) {
       currentYmd = ymd;
       lines.push(`## ${formatLongDateUpper(ymd)}`);
     }
-    lines.push(`- [${formatTimeHm(dt)}] ${entry.text}`);
+    const dueCopy = entry.dueDate
+      ? ` (Para el ${formatDmy(entry.dueDate)})`
+      : '';
+    lines.push(`- [${formatTimeHm(dt)}] ${entry.text}${dueCopy}`);
   }
 
   return lines.join('\n');
@@ -472,7 +524,8 @@ export function formatDayForAI(space, ymd) {
     return lines.join('\n');
   }
   for (const entry of entries) {
-    lines.push(`- [${formatTimeHm(new Date(entry.createdAt))}] ${entry.text}`);
+    const dueCopy = entry.dueDate ? ` (Para el ${formatDmy(entry.dueDate)})` : '';
+    lines.push(`- [${formatTimeHm(new Date(entry.createdAt))}] ${entry.text}${dueCopy}`);
   }
   return lines.join('\n');
 }
@@ -481,7 +534,8 @@ export function formatDayForAI(space, ymd) {
 export function formatEntryForAI(space, entry) {
   const title = space?.title || 'Mind';
   const dt = new Date(entry?.createdAt ?? Date.now());
-  return `[${title} · ${formatDmy(dt)} ${formatTimeHm(dt)}] ${entry?.text ?? ''}`;
+  const dueCopy = entry?.dueDate ? ` (Para el ${formatDmy(entry.dueDate)})` : '';
+  return `[${title} · ${formatDmy(dt)} ${formatTimeHm(dt)}] ${entry?.text ?? ''}${dueCopy}`;
 }
 
 // Copia texto al portapapeles con fallback seguro para navegadores/móviles sin Clipboard API.

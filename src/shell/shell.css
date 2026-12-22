@@ -110,15 +110,6 @@
   line-height: 0;
   transform-origin: bottom center;
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
-  animation: pet-perch-hops 13s ease-in-out 7s infinite;
-}
-
-@keyframes pet-perch-hops {
-  0%, 45%, 100% { transform: translateY(0) scale(1); }
-  47% { transform: translateY(-3px) scale(1.02, 0.98); }
-  49.5% { transform: translateY(0) scale(0.99, 1.01); }
-  52% { transform: translateY(-2px) scale(1.015, 0.985); }
-  54.5% { transform: translateY(0) scale(1); }
 }
 
 .pet-perch-svg {
@@ -130,13 +121,11 @@
 @media (hover: hover) {
   .pet-perch-btn:hover {
     transform: scale(1.06);
-    animation-play-state: paused;
   }
 }
 
 .pet-perch-btn:active {
   transform: scale(1.06);
-  animation-play-state: paused;
 }
 
 .pet-perch-btn.bounce {
@@ -192,26 +181,13 @@
 }
 
 .xp-fill::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 28%;
-  background: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.42) 50%, transparent 100%);
-  transform: translateX(-140%);
-  animation: xp-sheen 9s linear 2s infinite;
-  pointer-events: none;
+  content: none;
 }
 
 .xp-bar {
   position: relative;
 }
 
-@keyframes xp-sheen {
-  0% { transform: translateX(-140%); opacity: 0; }
-  2% { opacity: 0.7; }
-  12% { transform: translateX(460%); opacity: 0.7; }
-  13%, 100% { transform: translateX(460%); opacity: 0; }
-}
 
 .shell-progress-meta {
   flex: none;

@@ -2,16 +2,15 @@ import './todo.css';
 import { clearCompletedTodos, subscribeTodos } from '../todosStore.js';
 import { createTodoList } from '../../ui/todoList.js';
 import { quickTodoModal } from '../../ui/quickTodoModal.js';
+import { todayYmd } from '../dateUtils.js';
 
 const FILTERS = [
-  ['all', 'Todos'],
   ['dated', 'Pendientes'],
   ['notes', 'Notas'],
-  ['done', 'Hechos'],
+  ['done', '✓'],
 ];
 
 const EMPTY = {
-  all: 'Sin pendientes activos. Agrega uno con "+ Nuevo".',
   dated: 'Sin pendientes con fecha.',
   notes: 'Sin notas rápidas pendientes.',
   done: 'Aún no has completado ningún To do.',
@@ -25,19 +24,19 @@ export default {
 
   mount(container) {
     let items = [];
-    let filter = 'all';
+    let filter = 'dated';
     let clearConfirming = false;
     let clearTimer = null;
 
     container.innerHTML = `
       <div class="todo-head-bar">
         <h1>To do</h1>
-        <button type="button" class="btn btn-primary btn-sm" data-role="add">+ Nuevo</button>
       </div>
       <div class="todo-toolbar">
         <div class="todo-filters" role="group" aria-label="Filtros"></div>
         <button type="button" class="btn btn-sm todo-clear-btn" data-role="clear-done" hidden>Limpiar todo</button>
       </div>
+      <button type="button" class="btn btn-primary btn-sm todo-create-btn" data-role="add">Nuevo pendiente</button>
       <div data-role="list"></div>`;
 
     const addBtn = container.querySelector('[data-role="add"]');
@@ -51,7 +50,13 @@ export default {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn btn-chip';
-      b.textContent = label;
+      if (key === 'done') {
+        b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>';
+        b.setAttribute('aria-label', 'Hechos');
+        b.title = 'Hechos';
+      } else {
+        b.textContent = label;
+      }
       b.dataset.filter = key;
       filtersEl.append(b);
     }
@@ -105,12 +110,23 @@ export default {
     clearBtn.addEventListener('click', onClearClick);
 
     const onAdd = () => {
-      quickTodoModal.openCreate({
-        defaultDate: null,
-        heading: 'Nuevo To do',
-        placeholder: 'to do',
-        opener: addBtn,
-      });
+      if (filter === 'dated') {
+        quickTodoModal.openCreate({
+          kind: 'pending',
+          defaultDate: todayYmd(),
+          heading: 'Nuevo pendiente',
+          placeholder: '¿Qué tienes pendiente?',
+          opener: addBtn,
+        });
+      } else if (filter === 'notes') {
+        quickTodoModal.openCreate({
+          kind: 'note',
+          defaultDate: null,
+          heading: 'Nueva nota',
+          placeholder: 'Escribe una nota...',
+          opener: addBtn,
+        });
+      }
     };
     addBtn.addEventListener('click', onAdd);
 
@@ -139,6 +155,8 @@ export default {
       const shown = items.filter(matchesFilter).sort(sortItems);
       const showClear = filter === 'done' && shown.length > 0;
       clearBtn.hidden = !showClear;
+      addBtn.hidden = filter === 'done';
+      addBtn.textContent = filter === 'dated' ? 'Nuevo pendiente' : 'Nueva nota';
       if (!showClear && clearConfirming) resetClearConfirm();
       list.render([{ items: shown }], EMPTY[filter]);
     }

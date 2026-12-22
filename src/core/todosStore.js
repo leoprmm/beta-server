@@ -4,6 +4,7 @@
 import { repo } from '../data/repo.js';
 import { normalizeDueDate } from './dateUtils.js';
 import { applyRewardOptimistic, awardedAmountOf, rewardForTodo } from './progression.js';
+import { updateMindEntry } from './mindStore.js';
 
 const COLLECTION = 'todos';
 
@@ -38,6 +39,8 @@ export function normalizeTodo(doc) {
     savedToMind: Boolean(doc.savedToMind),
     savedToMindSpaceId:
       typeof doc.savedToMindSpaceId === 'string' ? doc.savedToMindSpaceId : null,
+    savedToMindEntryId:
+      typeof doc.savedToMindEntryId === 'string' ? doc.savedToMindEntryId : null,
     schemaVersion: doc.schemaVersion ?? 1,
   };
 }
@@ -195,6 +198,10 @@ export async function updateTodo(id, patch) {
       patch.savedToMindSpaceId !== undefined
         ? patch.savedToMindSpaceId
         : current.savedToMindSpaceId,
+    savedToMindEntryId:
+      patch.savedToMindEntryId !== undefined
+        ? patch.savedToMindEntryId
+        : current.savedToMindEntryId,
   };
 
   items = items.map((t) => (t.id === id ? updated : t));
@@ -203,6 +210,18 @@ export async function updateTodo(id, patch) {
   enqueueForId(id, async () => {
     try {
       await repo.save(COLLECTION, updated);
+      if (
+        updated.savedToMind &&
+        updated.savedToMindSpaceId &&
+        updated.savedToMindEntryId
+      ) {
+        await updateMindEntry(
+          updated.savedToMindSpaceId,
+          updated.savedToMindEntryId,
+          updated.title,
+          { dueDate: updated.dueDate, todoId: updated.id },
+        );
+      }
     } catch (err) {
       console.error('[todosStore] error al editar todo, revirtiendo:', err);
       items = items.map((t) => (t.id === id ? current : t));

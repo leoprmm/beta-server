@@ -100,6 +100,32 @@
   opacity: 0.55;
 }
 
+.mind-space-picker-choice.is-current {
+  border-color: var(--xp);
+  background: color-mix(in srgb, var(--xp) 10%, var(--bg));
+}
+
+.mind-space-picker-current {
+  width: max-content;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--xp);
+  border-radius: 999px;
+  color: var(--xp);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.mind-space-picker-unlink {
+  min-height: 36px;
+  margin-bottom: 2px;
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 0.78rem;
+}
+
 .mind-space-picker-name {
   overflow-wrap: anywhere;
   font-size: 0.9rem;

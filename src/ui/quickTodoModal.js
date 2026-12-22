@@ -27,6 +27,7 @@ let hintEl = null;
 let submitBtn = null;
 let cancelBtn = null;
 let closeBtn = null;
+let dateRowEl = null;
 let dayListWrap = null;
 let dayList = null;
 
@@ -40,6 +41,7 @@ let onToggleCb = null;
 let todosUnsub = null;
 let latestTodos = [];
 let onCreateCb = null;
+let createKind = 'todo';
 
 function sortDayItems(a, b) {
   return Number(a.done) - Number(b.done) || (a.createdAt ?? 0) - (b.createdAt ?? 0);
@@ -132,6 +134,7 @@ function ensureMounted() {
   cancelBtn = dialog.querySelector('[data-role="cancel"]');
   closeBtn = dialog.querySelector('[data-role="close"]');
   dayListWrap = dialog.querySelector('[data-role="day-list"]');
+  dateRowEl = dialog.querySelector('.qmodal-date-row');
 
   dayList = createTodoList(dayListWrap, {
     hideDate: true,
@@ -183,7 +186,11 @@ function ensureMounted() {
     const dueDate =
       currentMode === 'day'
         ? normalizeDueDate(dateInput.value) ?? targetDay
-        : normalizeDueDate(dateInput.value);
+        : createKind === 'note'
+          ? null
+          : createKind === 'pending'
+            ? normalizeDueDate(dateInput.value) ?? todayYmd()
+            : normalizeDueDate(dateInput.value);
 
     if (currentMode === 'edit' && editingId) {
       const targetEditId = editingId;
@@ -284,6 +291,7 @@ function openDay(dateYmd, { opener = null, onToggle = null } = {}) {
 
 function openCreate({
   defaultDate = null,
+  kind = 'todo',
   heading = 'Nuevo To do',
   placeholder = 'to do',
   showLaterShortcut = false,
@@ -296,6 +304,7 @@ function openCreate({
   onCreateCb = onCreate;
   returnToDay = null;
   mode = 'create';
+  createKind = kind;
   activeDayYmd = null;
   editingId = null;
 
@@ -303,7 +312,14 @@ function openCreate({
   pillEl.hidden = true;
   titleInput.value = '';
   titleInput.placeholder = placeholder;
-  dateInput.value = normalizeDueDate(defaultDate) ?? '';
+  dateInput.value =
+    kind === 'pending'
+      ? normalizeDueDate(defaultDate) ?? todayYmd()
+      : normalizeDueDate(defaultDate) ?? '';
+  dateRowEl.hidden = kind === 'note';
+  hintEl.hidden = kind === 'note';
+  form.classList.toggle('is-note', kind === 'note');
+  form.classList.toggle('is-pending', kind === 'pending');
   laterBtn.hidden = !showLaterShortcut;
   cancelBtn.hidden = false;
   submitBtn.textContent = 'Agregar';

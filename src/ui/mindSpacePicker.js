@@ -66,6 +66,13 @@ function renderSpaces() {
     listEl.append(el('p', 'mind-space-picker-empty text-muted', 'Aún no tienes espacios en Mind'));
     return;
   }
+  if (pending?.currentSpaceId) {
+    const unlink = el('button', 'mind-space-picker-unlink');
+    unlink.type = 'button';
+    unlink.dataset.unlink = 'true';
+    unlink.textContent = 'Quitar vínculo';
+    listEl.append(unlink);
+  }
   for (const space of spaces) {
     const button = el('button', 'mind-space-picker-choice');
     button.type = 'button';
@@ -78,6 +85,11 @@ function renderSpaces() {
       `${count} ${count === 1 ? 'entrada' : 'entradas'}`,
     );
     button.append(name, meta);
+    if (pending?.currentSpaceId === space.id) {
+      button.classList.add('is-current');
+      const current = el('span', 'mind-space-picker-current', 'Actual');
+      button.append(current);
+    }
     if (space.thermometerId || space.linkedEventId) {
       button.classList.add('is-linked');
     }
@@ -86,18 +98,33 @@ function renderSpaces() {
 }
 
 async function onListClick(e) {
+  if (e.target.closest('[data-unlink]')) {
+    if (pending?.onUnlink) await pending.onUnlink();
+    close();
+    return;
+  }
   const button = e.target.closest('[data-space-id]');
   if (!button || button.disabled) return;
   const space = getMindSpaces().find((item) => item.id === button.dataset.spaceId);
   if (!space || !pending) return;
+  if (pending.currentSpaceId === space.id) {
+    close();
+    return;
+  }
   button.disabled = true;
   await pending.onSelect(space);
   close();
 }
 
-export function openMindSpacePicker({ title, opener = null, onSelect }) {
+export function openMindSpacePicker({
+  title,
+  opener = null,
+  onSelect,
+  currentSpaceId = null,
+  onUnlink = null,
+}) {
   ensureMounted();
-  pending = { opener, onSelect };
+  pending = { opener, onSelect, currentSpaceId, onUnlink };
   dialog.querySelector('[data-role="preview"]').textContent =
     title.length > 90 ? `${title.slice(0, 87)}…` : title;
   renderSpaces();
