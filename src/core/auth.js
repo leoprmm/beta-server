@@ -108,7 +108,7 @@ export async function logout() {
 }
 
 // Hidrata users/{uid} desde Firestore (priorizando servidor), sincroniza username/rol/rachas
-// con merge parcial y JAMÁS pisa level, xp, coins ni unlockedModules.
+// con merge parcial y JAMÁS pisa level, xp ni unlockedModules.
 export async function ensureUserProfile({ email = '', displayName = '' } = {}) {
   const role = resolveRole(email);
   const isAdmin = role === 'admin';

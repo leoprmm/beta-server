@@ -56,7 +56,8 @@
   }
 }
 
-@media (min-width: 768px) {
+@media (min-width: 768px) and (min-height: 500px) and (orientation: landscape),
+       (min-width: 1200px) {
   .mind-spaces-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -71,6 +72,14 @@
   background: transparent;
   border-bottom: 1px solid var(--border);
   transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
+}
+
+.mind-space-item.is-linked-termometro {
+  border-bottom: 1.5px solid var(--linked-color);
+}
+
+.mind-space-item.is-linked-termometro .mind-space-title {
+  color: var(--linked-color);
 }
 
 .mind-space-item:hover {
@@ -120,6 +129,22 @@
   font-weight: 800;
   line-height: 1.2;
   overflow-wrap: anywhere;
+}
+
+.mind-detail-view.is-linked-termometro .mind-detail-title {
+  color: var(--linked-color);
+}
+
+.mind-detail-view.is-linked-termometro .mind-detail-meta {
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid var(--linked-color);
+}
+
+.mind-edit-space-btn {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 0.8125rem;
 }
 
 .mind-detail-meta {
@@ -329,31 +354,11 @@
   min-width: 0;
 }
 
-.mind-entry-text.is-done {
-  text-decoration: line-through;
-  opacity: 0.62;
-}
-
 .mind-entry-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   flex: none;
-}
-
-.mind-entry-done-btn {
-  min-height: 36px;
-  padding: 0 10px;
-  font-size: 0.78rem;
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--border);
-}
-
-.mind-entry-done-btn.is-done {
-  background: var(--xp);
-  color: var(--on-xp);
-  border-color: var(--xp);
 }
 
 .mind-entry-xp-btn {
@@ -371,6 +376,13 @@
 .mind-entry-edit-foot {
   display: flex;
   gap: 8px;
+}
+
+@media (min-width: 768px) and (min-height: 500px) and (orientation: landscape),
+       (min-width: 1200px) {
+  .mind-spaces-grid {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
 }
 
 @media (max-width: 560px) {

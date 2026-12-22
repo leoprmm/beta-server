@@ -24,11 +24,9 @@ import { quickTodoModal } from '../ui/quickTodoModal.js';
 import { petMenu } from '../ui/petMenu.js';
 import { formatUnlockMessage, petUnlockToast } from '../ui/petUnlockToast.js';
 
-// Icono minimalista de moneda estilo Lecono (anillo concéntrico limpio ◎, hereda currentColor).
-export const COIN_ICON = `
-<svg class="coin-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-  <circle cx="8" cy="8" r="6"/>
-  <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/>
+export const FIRE_ICON = `
+<svg class="streak-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M8.7 1.5c.7 3-2.1 3.8-.8 6.1.7-1.2 2.1-1.9 2-3.7 2.1 1.7 3.1 3.8 2.8 6.2A4.7 4.7 0 0 1 3.4 10c-.2-2.6 1.5-4.8 5.3-8.5z"/>
 </svg>`;
 
 export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
@@ -85,7 +83,7 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
         <div class="xp-bar"><div class="xp-fill" data-role="fill"></div></div>
         <span class="shell-progress-meta text-muted">
           <span class="shell-xp-text"><span data-role="xp">0</span>/${XP_PER_LEVEL}</span>
-          <span class="shell-coins" aria-label="Monedas">${COIN_ICON}<span data-role="coins">0</span></span>
+          <span class="shell-streak" aria-label="Racha">${FIRE_ICON}<span data-role="streak">0</span></span>
         </span>
       </section>
 
@@ -104,7 +102,7 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
   const commentEl = root.querySelector('[data-role="comment"]');
   const levelEl = root.querySelector('[data-role="level"]');
   const xpEl = root.querySelector('[data-role="xp"]');
-  const coinsEl = root.querySelector('[data-role="coins"]');
+  const streakEl = root.querySelector('[data-role="streak"]');
   const fillEl = root.querySelector('[data-role="fill"]');
   const navList = root.querySelector('[data-role="navlist"]');
   const addBtn = root.querySelector('[data-role="add"]');
@@ -213,7 +211,7 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
     getUser: getCurrentUser,
     async onToggle(id, on) {
       const user = getCurrentUser();
-      if (on && (isModuleLocked(id, currentLevel) || !canAccessModule(user, getModuleConfig(id)))) {
+      if (on && (!unlocked.includes(id) && isModuleLocked(id, currentLevel)) || !canAccessModule(user, getModuleConfig(id))) {
         return;
       }
       const candidate = on ? [...enabled, id] : enabled.filter((x) => x !== id);
@@ -315,7 +313,8 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
     currentLevel = stats.level;
     levelEl.textContent = stats.level;
     xpEl.textContent = stats.xp % XP_PER_LEVEL;
-    coinsEl.textContent = stats.coins;
+    streakEl.textContent = stats.streakCurrent ?? 0;
+    streakEl.parentElement?.classList.toggle('is-active', (stats.streakCurrent ?? 0) > 0);
     fillEl.style.transform = `scaleX(${(stats.xp % XP_PER_LEVEL) / XP_PER_LEVEL})`;
     if (currentLevel !== prevLevel) panel.refresh();
     checkLevelUnlocks(currentLevel);

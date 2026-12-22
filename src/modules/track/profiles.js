@@ -9,7 +9,6 @@ const toTs = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 
 
 export function normalizeUserRow(raw, today) {
   const xp = toCount(raw?.xp);
-  const coins = toCount(raw?.coins);
   const computedLevel = levelFromXp(xp);
   const storedLevel = Math.max(1, toCount(raw?.level));
   const level = Math.max(computedLevel, xp === 0 ? storedLevel : computedLevel);
@@ -29,7 +28,6 @@ export function normalizeUserRow(raw, today) {
     isAdmin: raw?.role === 'admin',
     xp,
     level,
-    coins,
     streakCurrent,
     streakBest,
     lastActiveDate,
@@ -69,7 +67,6 @@ function mergeGroup(group) {
     isAdmin: group.some((r) => r.isAdmin),
     xp,
     level: Math.max(max((r) => r.level), levelFromXp(xp)),
-    coins: max((r) => r.coins),
     streakCurrent,
     streakBest: Math.max(max((r) => r.streakBest), streakCurrent),
     lastActiveDate: streakRow.lastActiveDate,

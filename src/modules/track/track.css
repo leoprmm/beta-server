@@ -84,7 +84,8 @@
   grid-template-areas:
     'top'
     'grid'
-    'foot';
+    'foot'
+    'actions';
 }
 
 .track-card-top {
@@ -105,7 +106,8 @@
     grid-template-rows: auto 1fr;
     grid-template-areas:
       'top grid'
-      'foot grid';
+      'foot grid'
+      'actions grid';
     column-gap: 20px;
   }
 
@@ -172,6 +174,20 @@
   background: var(--cat-admin);
 }
 
+ .track-card-actions {
+  grid-area: actions;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.track-reset-btn {
+  min-height: 36px;
+  border-color: var(--cat-admin);
+  color: var(--cat-admin);
+  background: transparent;
+  font-size: 0.78rem;
+}
+
 /* Cuadrícula 3x3 de cuadritos negros pequeños (9 slots fijos). Colores vía tokens --tile-* del tema. */
 .track-grid {
   --track-cell: 56px;
@@ -233,10 +249,6 @@
   opacity: 0.8;
 }
 
-.track-coin-icon {
-  flex: none;
-  display: block;
-}
 
 .track-card-foot {
   display: flex;

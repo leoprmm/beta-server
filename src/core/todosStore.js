@@ -35,7 +35,9 @@ export function normalizeTodo(doc) {
     completedAt: done && typeof doc.completedAt === 'number' ? doc.completedAt : null,
     xpAwarded: Boolean(doc.xpAwarded),
     rewardedXp: typeof doc.rewardedXp === 'number' ? doc.rewardedXp : 0,
-    rewardedCoins: typeof doc.rewardedCoins === 'number' ? doc.rewardedCoins : 0,
+    savedToMind: Boolean(doc.savedToMind),
+    savedToMindSpaceId:
+      typeof doc.savedToMindSpaceId === 'string' ? doc.savedToMindSpaceId : null,
     schemaVersion: doc.schemaVersion ?? 1,
   };
 }
@@ -156,7 +158,6 @@ export async function createTodo({ title, dueDate = null }) {
     completedAt: null,
     xpAwarded: false,
     rewardedXp: 0,
-    rewardedCoins: 0,
     schemaVersion: 1,
   });
 
@@ -188,6 +189,12 @@ export async function updateTodo(id, patch) {
     ...current,
     title: nextTitle,
     dueDate: nextDueDate,
+    savedToMind:
+      patch.savedToMind !== undefined ? Boolean(patch.savedToMind) : current.savedToMind,
+    savedToMindSpaceId:
+      patch.savedToMindSpaceId !== undefined
+        ? patch.savedToMindSpaceId
+        : current.savedToMindSpaceId,
   };
 
   items = items.map((t) => (t.id === id ? updated : t));
@@ -206,7 +213,7 @@ export async function updateTodo(id, patch) {
   return updated;
 }
 
-// Marca/desmarca un todo optimísticamente (incluyendo XP y monedas reversibles).
+// Marca/desmarca un todo optimísticamente (incluyendo XP reversible).
 export async function toggleTodo(id) {
   const current = getTodoById(id);
   if (!current) return null;
@@ -217,19 +224,17 @@ export async function toggleTodo(id) {
 
   if (!current.done) {
     const r = rewardForTodo(current);
-    delta = current.xpAwarded ? { xp: 0, coins: 0 } : r;
-    const rewardOp = delta.xp || delta.coins ? applyRewardOptimistic(delta) : null;
+    delta = current.xpAwarded ? { xp: 0 } : r;
+    const rewardOp = delta.xp ? applyRewardOptimistic(delta) : null;
     nextItem = {
       ...current,
       done: true,
       completedAt: Date.now(),
       xpAwarded: true,
       rewardedXp: r.xp,
-      rewardedCoins: r.coins,
     };
     result = {
       xp: r.xp,
-      coins: r.coins,
       leveledUp: Boolean(rewardOp?.leveledUp),
       undone: false,
     };
@@ -245,8 +250,8 @@ export async function toggleTodo(id) {
         console.error('[todosStore] error al completar todo, revirtiendo:', err);
         items = items.map((t) => (t.id === id ? current : t));
         emit();
-        if (delta.xp || delta.coins) {
-          applyRewardOptimistic({ xp: -delta.xp, coins: -delta.coins });
+        if (delta.xp) {
+          applyRewardOptimistic({ xp: -delta.xp });
         }
       }
     });
@@ -255,19 +260,17 @@ export async function toggleTodo(id) {
   }
 
   const awarded = awardedAmountOf(current);
-  delta = { xp: -awarded.xp, coins: -awarded.coins };
-  const rewardOp = delta.xp || delta.coins ? applyRewardOptimistic(delta) : null;
+  delta = { xp: -awarded.xp };
+  const rewardOp = delta.xp ? applyRewardOptimistic(delta) : null;
   nextItem = {
     ...current,
     done: false,
     completedAt: null,
     xpAwarded: false,
     rewardedXp: 0,
-    rewardedCoins: 0,
   };
   result = {
     xp: -awarded.xp,
-    coins: -awarded.coins,
     leveledUp: false,
     undone: true,
   };
@@ -283,8 +286,8 @@ export async function toggleTodo(id) {
       console.error('[todosStore] error al desmarcar todo, revirtiendo:', err);
       items = items.map((t) => (t.id === id ? current : t));
       emit();
-      if (delta.xp || delta.coins) {
-        applyRewardOptimistic({ xp: -delta.xp, coins: -delta.coins });
+      if (delta.xp) {
+        applyRewardOptimistic({ xp: -delta.xp });
       }
     }
   });
@@ -292,15 +295,15 @@ export async function toggleTodo(id) {
   return result;
 }
 
-// Elimina un todo optimísticamente; si estaba completado revierte su XP/monedas.
+// Elimina un todo optimísticamente; si estaba completado revierte su XP.
 export async function deleteTodo(id) {
   const current = getTodoById(id);
   if (!current) return false;
 
-  const revertReward = current.done && current.xpAwarded ? awardedAmountOf(current) : { xp: 0, coins: 0 };
+  const revertReward = current.done && current.xpAwarded ? awardedAmountOf(current) : { xp: 0 };
   const rewardOp =
-    revertReward.xp || revertReward.coins
-      ? applyRewardOptimistic({ xp: -revertReward.xp, coins: -revertReward.coins })
+    revertReward.xp
+      ? applyRewardOptimistic({ xp: -revertReward.xp })
       : null;
 
   items = items.filter((t) => t.id !== id);
@@ -316,8 +319,8 @@ export async function deleteTodo(id) {
         items = [...items, current];
         emit();
       }
-      if (revertReward.xp || revertReward.coins) {
-        applyRewardOptimistic({ xp: revertReward.xp, coins: revertReward.coins });
+      if (revertReward.xp) {
+        applyRewardOptimistic({ xp: revertReward.xp });
       }
     }
   });
@@ -325,7 +328,7 @@ export async function deleteTodo(id) {
   return true;
 }
 
-// Elimina en lote todos los items completados (done === true) sin revertir XP ni monedas ganadas.
+// Elimina en lote todos los items completados (done === true) sin revertir XP ya ganada.
 export async function clearCompletedTodos() {
   const completed = items.filter((t) => t.done);
   if (!completed.length) return 0;

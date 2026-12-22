@@ -7,6 +7,7 @@ import {
   ensureMindSpace,
   getMindSpaceById,
   subscribeMindSpaces,
+  deleteMindSpace,
 } from '../mindStore.js';
 import {
   clampImportance,
@@ -14,9 +15,10 @@ import {
   defaultTargetAt,
   formatRemaining,
   formatTarget,
-  gaugeIndexForImportance,
+  getDangerState,
   IMPORTANCE_MAX,
   IMPORTANCE_MIN,
+  importanceColorToken,
   normalizeEvent,
   parseLocalInputValue,
   sortEvents,
@@ -59,7 +61,7 @@ function el(tag, className, text) {
   return n;
 }
 
-const levelColor = (importance) => `var(--gauge-${gaugeIndexForImportance(importance)})`;
+const levelColor = (importance) => importanceColorToken(importance);
 
 let cleanup = [];
 
@@ -273,6 +275,8 @@ export default {
           const space = await ensureMindSpace({
             id: payload.mindSpaceId ?? null,
             title,
+            linkedEventId: payload.id,
+            linkedImportance: importance,
           });
           if (space) payload = { ...payload, mindSpaceId: space.id };
         } else if (payload.mindSpaceId) {
@@ -326,7 +330,7 @@ export default {
       const space = mindSpaces.find((item) => item.id === ev.mindSpaceId);
       const entries = Array.isArray(space?.entries) ? space.entries : [];
       const total = entries.length;
-      const completed = entries.filter((entry) => Boolean(entry.done)).length;
+      const completed = entries.filter((entry) => Boolean(entry.xpAwarded)).length;
       const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
       return { total, completed, percent };
     }
@@ -334,6 +338,7 @@ export default {
     function renderCard(ev) {
       const li = el('li', 'card termo-card');
       li.dataset.id = ev.id;
+      li.style.setProperty('--importance-color', levelColor(ev.importance));
 
       // Encabezado: nombre + acciones
       const top = el('div', 'termo-card-top');
@@ -360,21 +365,24 @@ export default {
       head.append(hoursEl, labelEl);
       time.append(head, el('span', 'termo-target text-muted', formatTarget(ev.targetAt)));
 
-      // 2) Importancia (5 segmentos)
-      const imp = el('div', 'termo-meter');
-      const impHead = el('div', 'termo-meter-head');
-      impHead.append(
-        el('span', '', 'Importancia'),
-        el('span', 'termo-meter-val', `${ev.importance}/${IMPORTANCE_MAX}`),
+      // 2) Peligro / urgencia calculada por días restantes en hora local.
+      const danger = getDangerState(ev.targetAt);
+      const dangerMeter = el('div', 'termo-meter termo-danger');
+      const dangerHead = el('div', 'termo-meter-head');
+      dangerHead.append(
+        el('span', '', 'Peligro'),
+        el('span', 'termo-meter-val', danger.label),
       );
-      const segs = el('div', 'termo-segs');
-      segs.setAttribute('role', 'img');
-      segs.setAttribute('aria-label', `Importancia ${ev.importance} de ${IMPORTANCE_MAX}`);
-      segs.style.setProperty('--seg', levelColor(ev.importance));
-      for (const level of LEVELS) {
-        segs.append(el('span', `termo-seg${level <= ev.importance ? ' is-on' : ''}`));
-      }
-      imp.append(impHead, segs);
+      const dangerBar = el('div', `termo-danger-bar is-${danger.tone}`);
+      dangerBar.setAttribute('role', 'progressbar');
+      dangerBar.setAttribute('aria-valuemin', '0');
+      dangerBar.setAttribute('aria-valuemax', '100');
+      dangerBar.setAttribute('aria-valuenow', String(Math.round(danger.percent * 100)));
+      dangerBar.setAttribute('aria-label', `Peligro: ${danger.label}`);
+      const dangerFill = el('div', 'termo-danger-fill');
+      dangerFill.style.setProperty('--danger-p', String(danger.percent));
+      dangerBar.append(dangerFill);
+      dangerMeter.append(dangerHead, dangerBar);
 
       // 3) Progreso dinámico desde las entradas completadas del espacio Mind vinculado.
       const progress = linkedProgress(ev);
@@ -395,7 +403,7 @@ export default {
       bar.append(fill);
       prog.append(progHead, bar);
 
-      li.append(top, time, imp, prog);
+      li.append(top, time, dangerMeter, prog);
       timeRefs.push({ ev, card: li, hoursEl, labelEl });
       return li;
     }
@@ -454,7 +462,10 @@ export default {
       }
       resetConfirm();
       showPageError('');
-      Promise.resolve(ctx.repo.remove(COLLECTION, id)).catch((err) => {
+      Promise.resolve((async () => {
+        if (ev.mindSpaceId) await deleteMindSpace(ev.mindSpaceId).catch(() => false);
+        await ctx.repo.remove(COLLECTION, id);
+      })()).catch((err) => {
         console.error('[termometro] error al eliminar evento:', err);
         if (active) showPageError('No se pudo eliminar el evento. Inténtalo de nuevo.');
       });
