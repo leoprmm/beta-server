@@ -27,6 +27,8 @@ function normalizeEntry(raw) {
     text: typeof raw?.text === 'string' ? raw.text : '',
     createdAt: typeof raw?.createdAt === 'number' ? raw.createdAt : Date.now(),
     xpAwarded: Boolean(raw?.xpAwarded),
+    // Completada/pendiente. Entradas viejas sin el campo: se consideran hechas si ya tenían XP otorgado.
+    done: typeof raw?.done === 'boolean' ? raw.done : Boolean(raw?.xpAwarded),
     rewardedXp: typeof raw?.rewardedXp === 'number' ? raw.rewardedXp : 0,
     todoId: typeof raw?.todoId === 'string' ? raw.todoId : null,
     dueDate: typeof raw?.dueDate === 'string' ? raw.dueDate : null,
@@ -147,6 +149,12 @@ export function isMindLoaded() {
 
 export function getMindSpaceById(id) {
   return spaces.find((s) => s.id === id) ?? null;
+}
+
+// Espacio vinculado a un evento de Risk (por id del evento), o null.
+export function findSpaceByLinkedEvent(eventId) {
+  if (!eventId) return null;
+  return spaces.find((s) => s.linkedEventId === eventId || s.thermometerId === eventId) ?? null;
 }
 
 export function subscribeMindSpaces(fn) {
@@ -276,20 +284,13 @@ export async function clearMindSpaceEntries(id) {
 export async function deleteMindSpace(id) {
   const current = getMindSpaceById(id);
   if (!current) return false;
-  const linkedEventId =
-    current.thermometerId ||
-    current.linkedEventId ||
-    null;
-
   spaces = spaces.filter((s) => s.id !== id);
   emit();
 
   enqueueForId(id, async () => {
     try {
+      // El evento de Risk vinculado NO se borra: al faltar el espacio vuelve al estado sin vincular.
       await repo.remove(COLLECTION, id);
-      if (linkedEventId) {
-        await repo.remove('termometroEvents', linkedEventId).catch(() => {});
-      }
     } catch (err) {
       console.error('[mindStore] error al eliminar espacio, revirtiendo:', err);
       if (!spaces.some((s) => s.id === current.id)) {
@@ -446,6 +447,7 @@ export async function toggleMindEntryXp(spaceId, entryId) {
     nextEntry = {
       ...entry,
       xpAwarded: true,
+      done: true,
       rewardedXp: base.xp,
     };
     const rewardOp = applyRewardOptimistic(delta);
@@ -478,6 +480,7 @@ export async function toggleMindEntryXp(spaceId, entryId) {
   nextEntry = {
     ...entry,
     xpAwarded: false,
+    done: false,
     rewardedXp: 0,
   };
   const rewardOp = applyRewardOptimistic(delta);
