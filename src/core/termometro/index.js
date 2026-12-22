@@ -4,10 +4,10 @@
 import './termometro.css';
 import { iconSvg } from '../../shell/icons.js';
 import {
-  ensureMindSpace,
-  getMindSpaceById,
-  subscribeMindSpaces,
+  createMindSpace,
   deleteMindSpace,
+  findSpaceByLinkedEvent,
+  subscribeMindSpaces,
 } from '../mindStore.js';
 import {
   clampImportance,
@@ -269,23 +269,9 @@ export default {
 
       showPageError('');
       closeModal();
-      Promise.resolve((async () => {
-        let payload = payloadBase;
-        if (importance >= 4) {
-          const space = await ensureMindSpace({
-            id: payload.mindSpaceId ?? null,
-            title,
-            linkedEventId: payload.id,
-            linkedImportance: importance,
-          });
-          if (space) payload = { ...payload, mindSpaceId: space.id };
-        } else if (payload.mindSpaceId) {
-          const linked = getMindSpaceById(payload.mindSpaceId);
-          if (!linked) payload = { ...payload, mindSpaceId: null };
-        }
-        await ctx.repo.save(COLLECTION, payload);
-      })()).catch((err) => {
-        console.error('[termometro] error al guardar evento:', err);
+      // Sin espacio Mind automático: el vínculo se crea solo al pulsar el botón de Mind de la tarjeta.
+      Promise.resolve(ctx.repo.save(COLLECTION, payloadBase)).catch((err) => {
+        console.error('[risk] error al guardar evento:', err);
         if (active) showPageError('No se pudo guardar el evento. Revisa tu conexión e inténtalo de nuevo.');
       });
     }
@@ -325,12 +311,17 @@ export default {
       return b;
     }
 
-    function linkedProgress(ev) {
-      if (!ev.mindSpaceId) return { total: 0, completed: 0, percent: 0 };
-      const space = mindSpaces.find((item) => item.id === ev.mindSpaceId);
+    // Espacio Mind realmente existente para el evento (null si no hay vínculo o el espacio se borró).
+    function linkedSpace(ev) {
+      if (!ev.mindSpaceId) return null;
+      return mindSpaces.find((item) => item.id === ev.mindSpaceId) ?? null;
+    }
+
+    // Reparte 100% entre las entradas del espacio: completadas / total (0 entradas = 0%).
+    function linkedProgress(space) {
       const entries = Array.isArray(space?.entries) ? space.entries : [];
       const total = entries.length;
-      const completed = entries.filter((entry) => Boolean(entry.xpAwarded)).length;
+      const completed = entries.filter((entry) => entry.done === true).length;
       const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
       return { total, completed, percent };
     }
@@ -346,9 +337,15 @@ export default {
       const actions = el('div', 'termo-actions');
       const editBtn = iconBtn('edit', `Editar ${ev.title}`, PENCIL_ICON, 'termo-edit-btn');
       const delBtn = iconBtn('delete', `Eliminar ${ev.title}`, TRASH_ICON, 'termo-delete-btn');
-      if (ev.mindSpaceId) {
-        actions.append(iconBtn('open-mind', `Abrir espacio Mind: ${ev.title}`, MIND_ICON, 'termo-mind-btn'));
-      }
+      const space = linkedSpace(ev);
+      const mindBtn = iconBtn(
+        'mind',
+        space ? `Abrir espacio Mind: ${ev.title}` : `Vincular a Mind: ${ev.title}`,
+        MIND_ICON,
+        `termo-mind-btn${space ? ' is-linked' : ''}`,
+      );
+      mindBtn.setAttribute('aria-pressed', String(Boolean(space)));
+      actions.append(mindBtn);
       if (ev.id === confirmId) {
         delBtn.classList.add('is-confirming');
         delBtn.setAttribute('aria-label', `Confirmar eliminar ${ev.title}`);
@@ -384,26 +381,30 @@ export default {
       dangerBar.append(dangerFill);
       dangerMeter.append(dangerHead, dangerBar);
 
-      // 3) Progreso dinámico desde las entradas completadas del espacio Mind vinculado.
-      const progress = linkedProgress(ev);
-      const prog = el('div', 'termo-meter');
-      const progHead = el('div', 'termo-meter-head');
-      progHead.append(
-        el('span', '', 'Progreso'),
-        el('span', 'termo-meter-val', `${progress.completed}/${progress.total} · ${progress.percent}%`),
-      );
-      const bar = el('div', 'termo-bar');
-      bar.setAttribute('role', 'progressbar');
-      bar.setAttribute('aria-valuemin', '0');
-      bar.setAttribute('aria-valuemax', '100');
-      bar.setAttribute('aria-valuenow', String(progress.percent));
-      bar.setAttribute('aria-label', 'Progreso');
-      const fill = el('div', 'termo-bar-fill');
-      fill.style.setProperty('--p', String(progress.percent / 100));
-      bar.append(fill);
-      prog.append(progHead, bar);
+      // 3) Progreso: solo existe cuando el evento está vinculado a un espacio de Mind.
+      let prog = null;
+      if (space) {
+        const progress = linkedProgress(space);
+        prog = el('div', 'termo-meter termo-progress');
+        const progHead = el('div', 'termo-meter-head');
+        progHead.append(
+          el('span', '', 'Progreso'),
+          el('span', 'termo-meter-val', `${progress.completed}/${progress.total} · ${progress.percent}%`),
+        );
+        const bar = el('div', 'termo-bar');
+        bar.setAttribute('role', 'progressbar');
+        bar.setAttribute('aria-valuemin', '0');
+        bar.setAttribute('aria-valuemax', '100');
+        bar.setAttribute('aria-valuenow', String(progress.percent));
+        bar.setAttribute('aria-label', 'Progreso');
+        const fill = el('div', 'termo-bar-fill');
+        fill.style.setProperty('--p', String(progress.percent / 100));
+        bar.append(fill);
+        prog.append(progHead, bar);
+      }
 
-      li.append(top, time, dangerMeter, prog);
+      li.append(top, time, dangerMeter);
+      if (prog) li.append(prog);
       timeRefs.push({ ev, card: li, hoursEl, labelEl });
       return li;
     }
@@ -427,6 +428,45 @@ export default {
     // --- Eventos de UI ---
     const onAdd = () => openCreate();
 
+    // Primera vez: crea el espacio vinculado y guarda su id en el evento; después solo lo abre.
+    const linking = new Set();
+    function openMind(ev) {
+      const existing = linkedSpace(ev);
+      if (existing) {
+        location.hash = `/mind/${encodeURIComponent(existing.id)}`;
+        return;
+      }
+      if (linking.has(ev.id)) return;
+      linking.add(ev.id);
+      showPageError('');
+      Promise.resolve((async () => {
+        // Reutiliza un espacio ya vinculado a este evento (evita duplicados) o crea uno nuevo.
+        const space =
+          findSpaceByLinkedEvent(ev.id) ??
+          (await createMindSpace({
+            title: ev.title,
+            linkedEventId: ev.id,
+            linkedImportance: ev.importance,
+          }));
+        if (!space) throw new Error('No se pudo crear el espacio de Mind');
+        await ctx.repo.save(COLLECTION, {
+          id: ev.id,
+          title: ev.title,
+          targetAt: ev.targetAt,
+          importance: ev.importance,
+          progress: ev.progress,
+          mindSpaceId: space.id,
+          ...(ev.createdAt ? { createdAt: ev.createdAt } : {}),
+        });
+        if (active) location.hash = `/mind/${encodeURIComponent(space.id)}`;
+      })())
+        .catch((err) => {
+          console.error('[risk] error al vincular con Mind:', err);
+          if (active) showPageError('No se pudo vincular con Mind. Inténtalo de nuevo.');
+        })
+        .finally(() => linking.delete(ev.id));
+    }
+
     const onListClick = (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
@@ -434,8 +474,8 @@ export default {
       const ev = events.find((x) => x.id === id);
       if (!ev) return;
 
-      if (btn.dataset.action === 'open-mind' && ev.mindSpaceId) {
-        location.hash = `/mind/${encodeURIComponent(ev.mindSpaceId)}`;
+      if (btn.dataset.action === 'mind') {
+        openMind(ev);
         return;
       }
 

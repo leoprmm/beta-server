@@ -144,6 +144,12 @@
   transform: scale(0.94);
 }
 
+.termo-mind-btn.is-linked {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+
 .termo-delete-btn {
   background: var(--danger-bg);
   color: var(--on-danger);
