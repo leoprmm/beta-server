@@ -39,6 +39,7 @@ let openerEl = null;
 let onToggleCb = null;
 let todosUnsub = null;
 let latestTodos = [];
+let onCreateCb = null;
 
 function sortDayItems(a, b) {
   return Number(a.done) - Number(b.done) || (a.createdAt ?? 0) - (b.createdAt ?? 0);
@@ -210,7 +211,8 @@ function ensureMounted() {
       return;
     }
 
-    await createTodo({ title, dueDate });
+    const created = await createTodo({ title, dueDate });
+    onCreateCb?.(created);
     close();
   });
 
@@ -286,10 +288,12 @@ function openCreate({
   placeholder = 'to do',
   showLaterShortcut = false,
   opener = null,
+  onCreate = null,
 } = {}) {
   ensureMounted();
   openerEl = opener;
   onToggleCb = null;
+  onCreateCb = onCreate;
   returnToDay = null;
   mode = 'create';
   activeDayYmd = null;
@@ -316,6 +320,7 @@ function openEdit(item, { opener = null } = {}) {
   ensureMounted();
   openerEl = opener;
   onToggleCb = null;
+  onCreateCb = null;
   returnToDay = null;
   activeDayYmd = null;
   unsubscribeLive();

@@ -30,6 +30,19 @@
   background: transparent;
 }
 
+.track-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.track-cleanup-btn {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: transparent;
+  font-size: 0.75rem;
+}
+
 .track-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

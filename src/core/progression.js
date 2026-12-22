@@ -183,6 +183,9 @@ export function applyRewardOptimistic({ xp = 0 }) {
 
   cachedStats = next;
   emitStats();
+  if (xp > 0 && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('lighter:xp-gained', { detail: { xp } }));
+  }
 
   pendingWrites++;
   const persisted = queue.then(async () => {

@@ -77,6 +77,7 @@ export default {
     let errorMsg = '';
     let active = true;
     const resetConfirmId = { id: null, timer: null };
+    const duplicateCleanup = { confirming: false, timer: null };
 
     container.innerHTML = `
       <div class="track-head-bar">
@@ -84,13 +85,17 @@ export default {
           <h1>Track</h1>
           <span class="track-admin-pill">Admin</span>
         </div>
-        <button type="button" class="btn btn-sm track-refresh-btn" data-role="refresh">Actualizar</button>
+        <div class="track-head-actions">
+          <button type="button" class="btn btn-sm track-cleanup-btn" data-role="cleanup-duplicates" hidden></button>
+          <button type="button" class="btn btn-sm track-refresh-btn" data-role="refresh">Actualizar</button>
+        </div>
       </div>
       <section class="track-summary" aria-label="Resumen global" data-role="summary"></section>
       <p class="track-error" data-role="error" role="alert" hidden></p>
       <ul class="track-list" data-role="list"></ul>`;
 
     const refreshBtn = container.querySelector('[data-role="refresh"]');
+    const cleanupDuplicatesBtn = container.querySelector('[data-role="cleanup-duplicates"]');
     const summaryEl = container.querySelector('[data-role="summary"]');
     const errorEl = container.querySelector('[data-role="error"]');
     const listEl = container.querySelector('[data-role="list"]');
@@ -167,6 +172,15 @@ export default {
       refreshBtn.disabled = loading;
       refreshBtn.textContent = loading ? 'Cargando…' : 'Actualizar';
 
+      const duplicateCount = users.reduce(
+        (sum, user) => sum + Math.max(0, (user.accounts ?? 1) - 1),
+        0,
+      );
+      cleanupDuplicatesBtn.hidden = duplicateCount === 0;
+      cleanupDuplicatesBtn.textContent = duplicateCleanup.confirming
+        ? `¿Limpiar ${duplicateCount} duplicado(s)? Toca de nuevo`
+        : `Limpiar ${duplicateCount} duplicado(s)`;
+
       renderSummary();
 
       errorEl.textContent = errorMsg;
@@ -203,6 +217,7 @@ export default {
         // Una sola ficha por perfil (uid), nunca una por sesión/dispositivo.
         users = consolidateProfiles(
           (Array.isArray(docs) ? docs : []).map((d) => normalizeUserRow(d, today)),
+          ctx.user?.uid,
         ).sort(
           (a, b) =>
             b.lastSeenAt - a.lastSeenAt ||
@@ -230,6 +245,42 @@ export default {
     const onRefresh = () => {
       loadUsers();
     };
+    const onCleanupDuplicates = async () => {
+      if (duplicateCleanup.confirming) {
+        duplicateCleanup.confirming = false;
+        if (duplicateCleanup.timer) clearTimeout(duplicateCleanup.timer);
+        duplicateCleanup.timer = null;
+        cleanupDuplicatesBtn.disabled = true;
+        cleanupDuplicatesBtn.textContent = 'Limpiando…';
+        try {
+          const orphanUids = new Set();
+          for (const user of users) {
+            for (const uid of user.uids ?? []) {
+              if (uid !== user.uid) orphanUids.add(uid);
+            }
+          }
+          for (const uid of orphanUids) {
+            await ctx.repo.removeUser(uid);
+          }
+          await loadUsers();
+          cleanupDuplicatesBtn.disabled = false;
+        } catch (err) {
+          console.error('[track] error al limpiar duplicados:', err);
+          cleanupDuplicatesBtn.textContent = 'No se pudo limpiar';
+          cleanupDuplicatesBtn.disabled = false;
+        }
+        return;
+      }
+      duplicateCleanup.confirming = true;
+      if (duplicateCleanup.timer) clearTimeout(duplicateCleanup.timer);
+      duplicateCleanup.timer = setTimeout(() => {
+        duplicateCleanup.confirming = false;
+        duplicateCleanup.timer = null;
+        if (active) render();
+      }, 5000);
+      render();
+    };
+    cleanupDuplicatesBtn.addEventListener('click', onCleanupDuplicates);
     const onListClick = async (e) => {
       const cleanupBtn = e.target.closest('[data-cleanup-primary]');
       if (cleanupBtn) {
@@ -295,8 +346,10 @@ export default {
         active = false;
       },
       () => refreshBtn.removeEventListener('click', onRefresh),
+      () => cleanupDuplicatesBtn.removeEventListener('click', onCleanupDuplicates),
       () => listEl.removeEventListener('click', onListClick),
       () => resetConfirmId.timer && clearTimeout(resetConfirmId.timer),
+      () => duplicateCleanup.timer && clearTimeout(duplicateCleanup.timer),
     ];
   },
 

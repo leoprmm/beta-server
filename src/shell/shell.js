@@ -23,6 +23,7 @@ import { getCurrentUser } from '../core/user.js';
 import { quickTodoModal } from '../ui/quickTodoModal.js';
 import { petMenu } from '../ui/petMenu.js';
 import { formatUnlockMessage, petUnlockToast } from '../ui/petUnlockToast.js';
+import { xpToast } from '../ui/xpToast.js';
 
 export const FIRE_ICON = `
 <svg class="streak-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -299,6 +300,8 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
   window.addEventListener('lighter:module-unlocked', onModuleUnlocked);
 
   petUnlockToast.mount();
+  const onXpGained = (event) => xpToast.show(event?.detail?.xp);
+  window.addEventListener('lighter:xp-gained', onXpGained);
   renderHeaderGreeting();
   await renderNav();
   await router.start();
@@ -342,6 +345,7 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
       window.removeEventListener('lighter:user-updated', onUserUpdated);
       window.removeEventListener('lighter:todo-completed', onTodoCompleted);
       window.removeEventListener('lighter:module-unlocked', onModuleUnlocked);
+      window.removeEventListener('lighter:xp-gained', onXpGained);
       petBtn.removeEventListener('click', onPetClick);
       petBtn.removeEventListener('animationend', onPetEnd);
       addBtn.removeEventListener('click', onAddClick);
@@ -350,6 +354,7 @@ export async function mountShell(root, ctx, { unlockedModules = [] } = {}) {
       quickTodoModal.destroy();
       petMenu.destroy();
       petUnlockToast.destroy();
+      xpToast.destroy();
       root.replaceChildren();
     },
   };

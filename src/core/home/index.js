@@ -117,12 +117,14 @@ export default {
       const byId = new Map(todos.map((t) => [t.id, t]));
       const activeNotes = visiblePostitIds
         .map((id) => byId.get(id))
-        .filter((t) => t && !t.done && t.dueDate === null);
+        .filter((t) => t && !t.done && !t.dueDate && !t.savedToMind && !t.savedToMindSpaceId);
 
       if (!activeNotes.length) {
         postitsSection.hidden = false;
         postitsGrid.classList.add('is-single');
         const empty = el('div', 'home-postit is-empty');
+        empty.dataset.postitId = '__new__';
+        empty.tabIndex = 0;
         empty.setAttribute('aria-label', 'Hoja de notas vacía');
         postitsGrid.replaceChildren(empty);
         return;
@@ -191,6 +193,10 @@ export default {
         heading: 'Nueva nota rápida',
         placeholder: 'Escribe una nota rápida...',
         opener,
+        onCreate: () => {
+          postitState = null;
+          evaluatePostits();
+        },
       });
     }
 
@@ -200,6 +206,21 @@ export default {
       if (!btn) return;
       const id = btn.dataset.postitId;
       if (!id) return;
+
+      if (id === '__new__') {
+        if (pendingTap && pendingTap.id === '__new__') {
+          clearPendingTap();
+          openQuickNoteModal(btn);
+          return;
+        }
+        pendingTap = {
+          id: '__new__',
+          timer: setTimeout(() => {
+            pendingTap = null;
+          }, TAP_DELAY_MS),
+        };
+        return;
+      }
 
       if (pendingTap && pendingTap.id === id) {
         clearPendingTap();
@@ -227,6 +248,14 @@ export default {
       };
     };
     postitsGrid.addEventListener('click', onPostitsClick);
+    const onPostitsDblClick = (e) => {
+      const btn = e.target.closest('[data-postit-id]');
+      if (!btn) return;
+      e.preventDefault();
+      clearPendingTap();
+      openQuickNoteModal(btn);
+    };
+    postitsGrid.addEventListener('dblclick', onPostitsDblClick);
 
     // Al salir de Home (cambio de ruta/unmount o cierre de pestaña), confirma las notas tachadas
     // marcándolas como hechas en todosStore (sin borrarlas de Firestore para no perder datos).
@@ -296,6 +325,7 @@ export default {
       () => list.destroy(),
       () => calendarEl.removeEventListener('click', onCalendarClick),
       () => postitsGrid.removeEventListener('click', onPostitsClick),
+      () => postitsGrid.removeEventListener('dblclick', onPostitsDblClick),
     ];
   },
 

@@ -19,7 +19,7 @@ export function getEligibleNotes(todos) {
   return todos.filter((t) =>
     t &&
     !t.done &&
-    t.dueDate === null &&
+    !t.dueDate &&
     !t.savedToMind &&
     !t.savedToMindSpaceId,
   );
@@ -81,11 +81,25 @@ export function resolvePostitSession({
       (id) => eligibleSet.has(id) && !dismissed.has(id),
     );
     if (!remaining.length) {
-      return {
-        visibleIds: [],
-        state: { ...saved, finished: true },
-        shouldPersist: true,
+      const next = pickRandomNotes(eligible, maxCount, [
+        ...dismissed,
+        ...(Array.isArray(saved.noteIds) ? saved.noteIds : []),
+      ], rng);
+      if (!next.length) {
+        return {
+          visibleIds: [],
+          state: { ...saved, finished: true },
+          shouldPersist: true,
+        };
+      }
+      const nextState = {
+        ...saved,
+        shownAt: now,
+        noteIds: next.map((note) => note.id),
+        dismissedIds: [],
+        finished: false,
       };
+      return { visibleIds: nextState.noteIds, state: nextState, shouldPersist: true };
     }
     return { visibleIds: remaining, state: saved, shouldPersist: false };
   }

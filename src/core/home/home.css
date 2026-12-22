@@ -125,8 +125,8 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
-  width: min(100%, 260px);
-  min-height: 112px;
+  width: min(100%, 300px);
+  min-height: 150px;
   margin: 0 auto;
   padding: 16px 16px 12px;
   text-align: left;
@@ -155,7 +155,7 @@
 }
 
 .home-postit.is-tilt-left {
-  transform: rotate(-0.4deg);
+  transform: rotate(-1deg);
 }
 
 .home-postit.is-tilt-right {
@@ -261,6 +261,13 @@
 @media (max-width: 420px) {
   .home-postits-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .home-postit {
+    width: min(calc(100% - 24px), 300px);
+    min-height: 150px;
+  }
+  .home-bottom {
+    margin-bottom: 10px;
   }
 }
 

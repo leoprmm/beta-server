@@ -4,6 +4,7 @@ import { formatDateShort, todayYmd } from '../core/dateUtils.js';
 import { deleteTodo, toggleTodo } from '../core/todosStore.js';
 import { getMindSpaces, subscribeMindSpaces, addMindEntry } from '../core/mindStore.js';
 import { updateTodo } from '../core/todosStore.js';
+import { openMindSpacePicker, close as closeMindSpacePicker } from './mindSpacePicker.js';
 
 const DELETE_EXIT_MS = 220;
 
@@ -305,24 +306,6 @@ export function createTodoList(
   }
 
   async function onClick(e) {
-    const choice = e.target.closest('[data-space-id]');
-    if (choice) {
-      const li = choice.closest('li.todo-item[data-id]');
-      const id = li?.dataset.id;
-      const item = id && findItem(id);
-      if (!item) return;
-      await addMindEntry(choice.dataset.spaceId, item.title);
-      await updateTodo(id, {
-        title: item.title,
-        dueDate: item.dueDate,
-        savedToMind: true,
-        savedToMindSpaceId: choice.dataset.spaceId,
-      });
-      choice.closest('.todo-mind-popover')?.remove();
-      const space = mindSpaces.find((s) => s.id === choice.dataset.spaceId);
-      showFloatReward(id, { xp: 0, leveledUp: false, _feedback: `Guardada en ${space?.title ?? 'Mind'} ✓` });
-      return;
-    }
     const btn = e.target.closest('[data-action]');
     if (!btn || btn.disabled) return;
     const li = btn.closest('li.todo-item[data-id]');
@@ -342,20 +325,24 @@ export function createTodoList(
     } else if (action === 'delete') {
       await animateAndDelete(li, id);
     } else if (action === 'mind') {
-      li.querySelector('.todo-mind-popover')?.remove();
-      const popover = el('div', 'todo-mind-popover');
-      popover.setAttribute('role', 'menu');
-      if (!mindSpaces.length) {
-        popover.append(el('span', 'todo-mind-empty', 'Crea un espacio en Mind primero'));
-      } else {
-        for (const space of mindSpaces) {
-          const choice = el('button', 'todo-mind-choice', space.title);
-          choice.type = 'button';
-          choice.dataset.spaceId = space.id;
-          popover.append(choice);
-        }
-      }
-      li.append(popover);
+      openMindSpacePicker({
+        title: item.title,
+        opener: btn,
+        onSelect: async (space) => {
+          await addMindEntry(space.id, item.title);
+          await updateTodo(id, {
+            title: item.title,
+            dueDate: item.dueDate,
+            savedToMind: true,
+            savedToMindSpaceId: space.id,
+          });
+          showFloatReward(id, {
+            xp: 0,
+            leveledUp: false,
+            _feedback: `Guardada en ${space.title} ✓`,
+          });
+        },
+      });
     }
   }
 
@@ -364,6 +351,7 @@ export function createTodoList(
   return {
     render,
     destroy() {
+      closeMindSpacePicker();
       unsubMind();
       root.removeEventListener('click', onClick);
       for (const entry of exitingTimers.values()) {

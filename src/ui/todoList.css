@@ -16,40 +16,6 @@
   color: var(--cat-leo);
 }
 
-.todo-mind-popover {
-  position: absolute;
-  right: 12px;
-  bottom: 58px;
-  z-index: 8;
-  min-width: 180px;
-  max-width: 240px;
-  display: grid;
-  gap: 4px;
-  padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-}
-
-.todo-mind-choice {
-  min-height: 36px;
-  padding: 6px 10px;
-  text-align: left;
-  border-radius: 8px;
-  color: var(--fg);
-}
-
-.todo-mind-choice:active {
-  background: var(--surface);
-  transform: scale(0.98);
-}
-
-.todo-mind-empty {
-  padding: 8px;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
 
 @media (min-width: 768px) and (min-height: 500px) and (orientation: landscape),
        (min-width: 1200px) {
