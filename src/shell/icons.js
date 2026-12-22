@@ -9,16 +9,16 @@ export const ICONS = {
   stonks: '<path d="M3 18l6-7 4 4 8-9v12H3z"/>',
   tell: '<path d="M4 5h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path class="cut" d="M8 10h8M8 13.5h5"/>',
   track: '<rect x="3" y="4" width="18" height="16" rx="3"/><path class="cut" d="M6.5 13h2.5l2-4.5 2.5 7 2-3.5H17.5"/>',
-  // Medidor semicircular de 5 segmentos (rojo-naranja → verde oscuro) con aguja negra. Los colores
-  // vienen de los tokens --gauge-* del tema (clases .gauge-* en shell.css), no de currentColor.
+  // Termómetro de contorno único, idéntico al resto de los íconos monocromáticos del nav.
   termometro:
-    '<path class="gauge-seg gauge-seg-1" d="M2.50 16.55A9.5 9.5 0 0 1 4.17 11.42"/><path class="gauge-seg gauge-seg-2" d="M4.46 11.02A9.5 9.5 0 0 1 8.83 7.84"/><path class="gauge-seg gauge-seg-3" d="M9.30 7.69A9.5 9.5 0 0 1 14.70 7.69"/><path class="gauge-seg gauge-seg-4" d="M15.17 7.84A9.5 9.5 0 0 1 19.54 11.02"/><path class="gauge-seg gauge-seg-5" d="M19.83 11.42A9.5 9.5 0 0 1 21.50 16.55"/><path class="gauge-needle-edge" d="M12 16.8L13.85 8.09"/><path class="gauge-needle" d="M12 16.8L13.85 8.09"/><circle class="gauge-hub-edge" cx="12" cy="16.8" r="3"/><circle class="gauge-hub" cx="12" cy="16.8" r="2.2"/>',
+    '<path d="M14 14.3V5a2 2 0 0 0-4 0v9.3a4 4 0 1 0 4 0z"/><path d="M12 7v8"/><path d="M18 8h-2M18 12h-2"/>',
   default: '<circle cx="12" cy="12" r="9"/>',
 };
 
 export function iconSvg(name, size = 24) {
   const body = ICONS[name] ?? ICONS.default;
-  return `<svg class="nav-icon" viewBox="0 0 24 24" width="${size}" height="${size}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const className = name === 'termometro' ? 'nav-icon nav-icon-termometro' : 'nav-icon';
+  return `<svg class="${className}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
 export const PLUS_ICON =

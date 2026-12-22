@@ -34,4 +34,45 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          maxSize: 250000,
+          groups: [
+            {
+              name: 'firebase-app',
+              test: /node_modules[\\/]firebase[\\/](app|compat|component)/,
+              priority: 40,
+              maxSize: 180000,
+            },
+            {
+              name: 'firebase-auth',
+              test: /node_modules[\\/](firebase|@firebase)[\\/].*[\\/](auth|@firebase_auth)/,
+              priority: 40,
+              maxSize: 180000,
+            },
+            {
+              name: 'firebase-firestore',
+              test: /node_modules[\\/](firebase|@firebase)[\\/].*[\\/](firestore|@firebase_firestore)/,
+              priority: 40,
+              maxSize: 180000,
+            },
+            {
+              name: 'firebase',
+              test: /node_modules[\\/](@firebase|firebase)/,
+              priority: 30,
+              maxSize: 180000,
+            },
+            {
+              name: 'vendors',
+              test: /node_modules/,
+              priority: 10,
+              maxSize: 250000,
+            },
+          ],
+        },
+      },
+    },
+  },
 })

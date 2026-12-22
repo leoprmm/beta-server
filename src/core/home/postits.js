@@ -3,7 +3,7 @@
 
 export const POSTIT_META_KEY = 'homePostits';
 export const POSTIT_COOLDOWN_MS = 5 * 60 * 60 * 1000; // 5 horas entre apariciones/sesiones
-export const MAX_POSTITS = 2;
+export const MAX_POSTITS = 1;
 
 // Identificador único en memoria para la sesión actual de la app (evita rotar al cambiar de pestaña).
 const APP_SESSION_ID =
