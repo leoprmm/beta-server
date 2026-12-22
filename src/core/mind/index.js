@@ -13,6 +13,7 @@ import {
   formatSpaceForAI,
   renameMindSpace,
   subscribeMindSpaces,
+  toggleMindEntryDone,
   toggleMindEntryXp,
   updateMindEntry,
 } from '../mindStore.js';
@@ -61,7 +62,7 @@ export default {
   id: 'mind',
   meta: { title: 'Mind', icon: 'mind' },
 
-  mount(container) {
+  mount(container, ctx) {
     let spaces = [];
     let activeSpaceId = null;
     let searchQuery = '';
@@ -310,9 +311,20 @@ export default {
       const main = el('div', 'mind-entry-main');
       const timeEl = el('span', 'mind-entry-time text-muted', formatTimeHm(entry.createdAt));
       const textEl = el('p', 'mind-entry-text', entry.text);
+      textEl.classList.toggle('is-done', Boolean(entry.done));
       main.append(timeEl, textEl);
 
       const actions = el('div', 'mind-entry-actions');
+
+      const doneBtn = el(
+        'button',
+        `btn btn-sm mind-entry-done-btn${entry.done ? ' is-done' : ''}`,
+        entry.done ? '✓ Hecha' : 'Palomear',
+      );
+      doneBtn.type = 'button';
+      doneBtn.dataset.entryAction = 'toggle-done';
+      doneBtn.setAttribute('aria-pressed', String(Boolean(entry.done)));
+      doneBtn.title = entry.done ? 'Marcar como pendiente' : 'Marcar como completada';
 
       const xpBtn = el(
         'button',
@@ -339,12 +351,13 @@ export default {
       deleteBtn.innerHTML = TRASH_ICON;
 
       if (isExiting) {
+        doneBtn.disabled = true;
         xpBtn.disabled = true;
         editBtn.disabled = true;
         deleteBtn.disabled = true;
       }
 
-      actions.append(xpBtn, editBtn, deleteBtn);
+      actions.append(doneBtn, xpBtn, editBtn, deleteBtn);
 
       li.append(main, actions);
       return li;
@@ -606,6 +619,8 @@ export default {
 
       if (action === 'toggle-xp') {
         await toggleMindEntryXp(space.id, entryId);
+      } else if (action === 'toggle-done') {
+        await toggleMindEntryDone(space.id, entryId);
       } else if (action === 'edit') {
         editingEntryId = entryId;
         renderEntries(space);
@@ -685,11 +700,31 @@ export default {
 
     const unsub = subscribeMindSpaces((nextSpaces) => {
       spaces = nextSpaces;
+      const linkedId = linkedSpaceIdFromHash();
+      if (linkedId && spaces.some((space) => space.id === linkedId)) {
+        activeSpaceId = linkedId;
+      }
       render();
     });
 
+    function linkedSpaceIdFromHash() {
+      const match = /^#\/mind\/([^/?]+)/.exec(location.hash);
+      return match ? decodeURIComponent(match[1]) : null;
+    }
+
+    const onMindHashChange = () => {
+      const linkedId = linkedSpaceIdFromHash();
+      if (linkedId && spaces.some((space) => space.id === linkedId)) {
+        openSpace(linkedId);
+      } else if (!linkedId && activeSpaceId) {
+        closeSpace();
+      }
+    };
+    window.addEventListener('hashchange', onMindHashChange);
+
     cleanup = [
       unsub,
+      () => window.removeEventListener('hashchange', onMindHashChange),
       flushExitingEntries,
       resetSpaceConfirms,
       () => {

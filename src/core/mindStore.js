@@ -26,6 +26,11 @@ function normalizeEntry(raw) {
     id: typeof raw?.id === 'string' && raw.id ? raw.id : newId('e'),
     text: typeof raw?.text === 'string' ? raw.text : '',
     createdAt: typeof raw?.createdAt === 'number' ? raw.createdAt : Date.now(),
+    done: typeof raw?.done === 'boolean'
+      ? raw.done
+      : typeof raw?.completed === 'boolean'
+        ? raw.completed
+        : false,
     xpAwarded: Boolean(raw?.xpAwarded),
     rewardedXp: typeof raw?.rewardedXp === 'number' ? raw.rewardedXp : 0,
     rewardedCoins: typeof raw?.rewardedCoins === 'number' ? raw.rewardedCoins : 0,
@@ -150,13 +155,13 @@ export function subscribeMindSpaces(fn) {
   };
 }
 
-export async function createMindSpace({ title }) {
+export async function createMindSpace({ title, id = null }) {
   const cleanTitle = String(title ?? '').trim();
   if (!cleanTitle) return null;
 
   const now = Date.now();
   const nextSpace = normalizeMindSpace({
-    id: newId('s'),
+    id: typeof id === 'string' && id ? id : newId('s'),
     title: cleanTitle,
     createdAt: now,
     updatedAt: now,
@@ -178,6 +183,19 @@ export async function createMindSpace({ title }) {
   });
 
   return nextSpace;
+}
+
+export async function ensureMindSpace({ id = null, title }) {
+  const cleanTitle = String(title ?? '').trim();
+  if (!cleanTitle) return null;
+  if (id) {
+    const linked = getMindSpaceById(id);
+    if (linked) return linked;
+  }
+  const existing = spaces.find((space) =>
+    space.title.trim().toLocaleLowerCase() === cleanTitle.toLocaleLowerCase(),
+  );
+  return existing ?? createMindSpace({ id: id ?? undefined, title: cleanTitle });
 }
 
 function mutateSpace(id, updater, errLabel) {
@@ -282,6 +300,23 @@ export async function updateMindEntry(spaceId, entryId, text) {
       };
     },
     'error al editar entrada',
+  );
+}
+
+export async function toggleMindEntryDone(spaceId, entryId) {
+  const current = getMindSpaceById(spaceId);
+  const entry = current?.entries.find((e) => e.id === entryId);
+  if (!current || !entry) return null;
+  return mutateSpace(
+    spaceId,
+    (cur) => ({
+      ...cur,
+      entries: cur.entries.map((e) =>
+        e.id === entryId ? { ...e, done: !Boolean(e.done), updatedAt: Date.now() } : e,
+      ),
+      updatedAt: Date.now(),
+    }),
+    'error al cambiar el estado de la entrada',
   );
 }
 

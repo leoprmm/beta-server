@@ -4,6 +4,11 @@
 import './termometro.css';
 import { iconSvg } from '../../shell/icons.js';
 import {
+  ensureMindSpace,
+  getMindSpaceById,
+  subscribeMindSpaces,
+} from '../mindStore.js';
+import {
   clampImportance,
   DEFAULT_IMPORTANCE,
   defaultTargetAt,
@@ -40,6 +45,13 @@ const TRASH_ICON = `
   </svg>
 `;
 
+const MIND_ICON = `
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 5a3.5 3.5 0 0 0-6.5 1.8A3.5 3.5 0 0 0 4 10.5a3.5 3.5 0 0 0 1.2 5.7A3.8 3.8 0 0 0 12 18.5a3.8 3.8 0 0 0 6.8-2.3A3.5 3.5 0 0 0 20 10.5a3.5 3.5 0 0 0-1.5-3.7A3.5 3.5 0 0 0 12 5z"/>
+    <path d="M12 5.5v13"/>
+  </svg>
+`;
+
 function el(tag, className, text) {
   const n = document.createElement(tag);
   if (className) n.className = className;
@@ -59,6 +71,7 @@ export default {
     let events = [];
     let loaded = false;
     let active = true;
+    let mindSpaces = [];
 
     let confirmId = null;
     let confirmTimer = null;
@@ -229,20 +242,45 @@ export default {
       }
 
       const current = editingId ? events.find((x) => x.id === editingId) : null;
-      const payload = current
+      const eventId = current?.id ?? (
+        globalThis.crypto?.randomUUID?.() ??
+        `termo-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+      );
+      const payloadBase = current
         ? {
             id: current.id,
             title,
             targetAt,
             importance,
-            progress: current.progress, // se conserva; V1 no lo edita
+            progress: current.progress,
+            mindSpaceId: current.mindSpaceId ?? null,
             ...(current.createdAt ? { createdAt: current.createdAt } : {}),
           }
-        : { title, targetAt, importance, progress: 0 };
+        : {
+            id: eventId,
+            title,
+            targetAt,
+            importance,
+            progress: 0,
+            createdAt: Date.now(),
+          };
 
       showPageError('');
       closeModal();
-      Promise.resolve(ctx.repo.save(COLLECTION, payload)).catch((err) => {
+      Promise.resolve((async () => {
+        let payload = payloadBase;
+        if (importance >= 4) {
+          const space = await ensureMindSpace({
+            id: payload.mindSpaceId ?? null,
+            title,
+          });
+          if (space) payload = { ...payload, mindSpaceId: space.id };
+        } else if (payload.mindSpaceId) {
+          const linked = getMindSpaceById(payload.mindSpaceId);
+          if (!linked) payload = { ...payload, mindSpaceId: null };
+        }
+        await ctx.repo.save(COLLECTION, payload);
+      })()).catch((err) => {
         console.error('[termometro] error al guardar evento:', err);
         if (active) showPageError('No se pudo guardar el evento. Revisa tu conexión e inténtalo de nuevo.');
       });
@@ -283,6 +321,16 @@ export default {
       return b;
     }
 
+    function linkedProgress(ev) {
+      if (!ev.mindSpaceId) return { total: 0, completed: 0, percent: 0 };
+      const space = mindSpaces.find((item) => item.id === ev.mindSpaceId);
+      const entries = Array.isArray(space?.entries) ? space.entries : [];
+      const total = entries.length;
+      const completed = entries.filter((entry) => Boolean(entry.done)).length;
+      const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
+      return { total, completed, percent };
+    }
+
     function renderCard(ev) {
       const li = el('li', 'card termo-card');
       li.dataset.id = ev.id;
@@ -293,6 +341,9 @@ export default {
       const actions = el('div', 'termo-actions');
       const editBtn = iconBtn('edit', `Editar ${ev.title}`, PENCIL_ICON, 'termo-edit-btn');
       const delBtn = iconBtn('delete', `Eliminar ${ev.title}`, TRASH_ICON, 'termo-delete-btn');
+      if (ev.mindSpaceId) {
+        actions.append(iconBtn('open-mind', `Abrir espacio Mind: ${ev.title}`, MIND_ICON, 'termo-mind-btn'));
+      }
       if (ev.id === confirmId) {
         delBtn.classList.add('is-confirming');
         delBtn.setAttribute('aria-label', `Confirmar eliminar ${ev.title}`);
@@ -325,18 +376,22 @@ export default {
       }
       imp.append(impHead, segs);
 
-      // 3) Progreso (placeholder V1: estático, listo para conectarse a lógica real)
+      // 3) Progreso dinámico desde las entradas completadas del espacio Mind vinculado.
+      const progress = linkedProgress(ev);
       const prog = el('div', 'termo-meter');
       const progHead = el('div', 'termo-meter-head');
-      progHead.append(el('span', '', 'Progreso'), el('span', 'termo-meter-val', `${ev.progress}%`));
+      progHead.append(
+        el('span', '', 'Progreso'),
+        el('span', 'termo-meter-val', `${progress.completed}/${progress.total} · ${progress.percent}%`),
+      );
       const bar = el('div', 'termo-bar');
       bar.setAttribute('role', 'progressbar');
       bar.setAttribute('aria-valuemin', '0');
       bar.setAttribute('aria-valuemax', '100');
-      bar.setAttribute('aria-valuenow', String(ev.progress));
+      bar.setAttribute('aria-valuenow', String(progress.percent));
       bar.setAttribute('aria-label', 'Progreso');
       const fill = el('div', 'termo-bar-fill');
-      fill.style.setProperty('--p', String(ev.progress / 100));
+      fill.style.setProperty('--p', String(progress.percent / 100));
       bar.append(fill);
       prog.append(progHead, bar);
 
@@ -370,6 +425,11 @@ export default {
       const id = btn.closest('li.termo-card')?.dataset.id;
       const ev = events.find((x) => x.id === id);
       if (!ev) return;
+
+      if (btn.dataset.action === 'open-mind' && ev.mindSpaceId) {
+        location.hash = `/mind/${encodeURIComponent(ev.mindSpaceId)}`;
+        return;
+      }
 
       if (btn.dataset.action === 'edit') {
         const hadConfirm = confirmId !== null;
@@ -440,6 +500,11 @@ export default {
       if (modalOpen && editingId && !events.some((x) => x.id === editingId)) closeModal();
       render();
     });
+    const unsubMind = subscribeMindSpaces((nextSpaces) => {
+      if (!active) return;
+      mindSpaces = Array.isArray(nextSpaces) ? nextSpaces : [];
+      render();
+    });
 
     cleanup = [
       () => {
@@ -450,6 +515,7 @@ export default {
       () => document.removeEventListener('keydown', onDocKeyDown),
       resetConfirm,
       unsub,
+      unsubMind,
       () => addBtn.removeEventListener('click', onAdd),
       () => listEl.removeEventListener('click', onListClick),
       () => form.removeEventListener('submit', onSubmit),

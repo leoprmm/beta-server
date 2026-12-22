@@ -329,11 +329,31 @@
   min-width: 0;
 }
 
+.mind-entry-text.is-done {
+  text-decoration: line-through;
+  opacity: 0.62;
+}
+
 .mind-entry-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   flex: none;
+}
+
+.mind-entry-done-btn {
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+}
+
+.mind-entry-done-btn.is-done {
+  background: var(--xp);
+  color: var(--on-xp);
+  border-color: var(--xp);
 }
 
 .mind-entry-xp-btn {

@@ -36,6 +36,7 @@ export function normalizeEvent(doc) {
     targetAt,
     importance: clampImportance(doc.importance),
     progress: clampProgress(doc.progress),
+    mindSpaceId: typeof doc.mindSpaceId === 'string' && doc.mindSpaceId ? doc.mindSpaceId : null,
     createdAt: typeof doc.createdAt === 'number' ? doc.createdAt : 0,
   };
 }

@@ -8,7 +8,9 @@ export function createRouter({ container, ctx, getIds, onChange }) {
 
   const idFromHash = () => {
     const ids = getIds();
-    const id = location.hash.replace(/^#\/?/, '');
+    const id = location.hash
+      .replace(/^#\/?/, '')
+      .split(/[/?]/, 1)[0];
     return ids.includes(id) ? id : ids[0];
   };
 
@@ -20,7 +22,8 @@ export function createRouter({ container, ctx, getIds, onChange }) {
 
   async function render() {
     const id = idFromHash();
-    if (location.hash !== `#/${id}`) location.replace(`#/${id}`); // corrige hash inválido o módulo desactivado
+    const hashId = location.hash.replace(/^#\/?/, '').split(/[/?]/, 1)[0];
+    if (hashId !== id) location.replace(`#/${id}`); // corrige hash inválido o módulo desactivado
     if (active?.id === id) return;
     const run = ++seq;
     const mod = await loadModule(id);
