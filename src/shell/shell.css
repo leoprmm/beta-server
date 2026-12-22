@@ -298,45 +298,14 @@
   fill: currentColor;
 }
 
+.nav-item.active .nav-icon-termometro,
+.nav-icon-termometro,
+.nav-icon-termometro * {
+  fill: none;
+}
+
 .nav-icon .cut {
   stroke: currentColor;
-}
-
-/* Medidor del Termómetro: pinta con tokens de tema y nunca se rellena (ni en el item activo). */
-.gauge-seg {
-  fill: none;
-  stroke-width: 3.2;
-  stroke-linecap: butt;
-}
-
-.gauge-seg-1 { stroke: var(--gauge-1); }
-.gauge-seg-2 { stroke: var(--gauge-2); }
-.gauge-seg-3 { stroke: var(--gauge-3); }
-.gauge-seg-4 { stroke: var(--gauge-4); }
-.gauge-seg-5 { stroke: var(--gauge-5); }
-
-.gauge-needle-edge {
-  fill: none;
-  stroke: var(--gauge-needle-edge);
-  stroke-width: 3.6;
-  stroke-linecap: round;
-}
-
-.gauge-needle {
-  fill: none;
-  stroke: var(--gauge-needle);
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
-.gauge-hub-edge {
-  fill: var(--gauge-needle-edge);
-  stroke: none;
-}
-
-.gauge-hub {
-  fill: var(--gauge-needle);
-  stroke: none;
 }
 
 .nav-item.active .nav-icon .cut {

@@ -6,6 +6,8 @@
 // - unlockLevel?: number (nivel mínimo requerido para desbloquear/activar)
 // - defaultEnabled: boolean (true solo para home, mind, todo; los demás core se activan desde "+")
 
+const ENTERTAINMENT_START_LEVEL = 2;
+
 export const MODULE_CATEGORIES = [
   { id: 'core', label: 'Core' },
   { id: 'entretenimiento', label: 'Entretenimiento' },
@@ -17,49 +19,56 @@ const builtInModules = {
   home: {
     loader: () => import('./core/home/index.js'),
     category: 'core',
+    meta: { title: 'Home', icon: 'home' },
     defaultEnabled: true,
   },
   mind: {
     loader: () => import('./core/mind/index.js'),
     category: 'core',
+    meta: { title: 'Mind', icon: 'mind' },
     defaultEnabled: true,
   },
   todo: {
     loader: () => import('./core/todo/index.js'),
     category: 'core',
+    meta: { title: 'To-Do', icon: 'todo' },
     defaultEnabled: true,
   },
   // Core opcional: se activa desde el panel "+" (no cambia el nav de usuarios existentes ni nuevos).
   termometro: {
     loader: () => import('./core/termometro/index.js'),
     category: 'core',
+    meta: { title: 'Termómetro', icon: 'termometro' },
     defaultEnabled: false,
   },
   store: {
     loader: () => import('./modules/store/index.js'),
     category: 'entretenimiento',
-    unlockLevel: 2,
+    meta: { title: 'Store', icon: 'store' },
     defaultEnabled: false,
   },
   rank: {
     loader: () => import('./modules/rank/index.js'),
     category: 'entretenimiento',
-    unlockLevel: 3,
+    meta: { title: 'Rank', icon: 'rank' },
     defaultEnabled: false,
   },
   stonks: {
     loader: () => import('./modules/stonks/index.js'),
     category: 'leo',
+    meta: { title: 'Stonks', icon: 'stonks' },
     defaultEnabled: false,
   },
   tell: {
     loader: () => import('./modules/tell/index.js'),
     category: 'admin',
+    meta: { title: 'Tell', icon: 'tell' },
     defaultEnabled: false,
   },
   track: {
     loader: () => import('./modules/track/index.js'),
     category: 'admin',
+    meta: { title: 'Track', icon: 'track' },
     defaultEnabled: false,
   },
 };
@@ -71,15 +80,35 @@ const all = () => ({ ...builtInModules, ...customModules });
 
 function normalizeEntry(id, entry) {
   const category = entry.category ?? 'core';
+  const meta = entry.meta && typeof entry.meta === 'object'
+    ? entry.meta
+    : { title: id, icon: id };
   return {
     id,
     loader: entry.loader,
     category,
     core: category === 'core',
     pack: typeof entry.pack === 'string' && entry.pack.trim() ? entry.pack.trim() : undefined,
-    unlockLevel: typeof entry.unlockLevel === 'number' && entry.unlockLevel > 1 ? entry.unlockLevel : undefined,
+    meta,
+    unlockLevel:
+      category === 'entretenimiento'
+        ? getEntertainmentUnlockLevel(id)
+        : typeof entry.unlockLevel === 'number' && entry.unlockLevel > 1
+          ? entry.unlockLevel
+          : undefined,
     defaultEnabled: Boolean(entry.defaultEnabled),
   };
+}
+
+// El orden declarado en el registro define la progresión: 2, 3, 4...
+// Añadir un módulo nuevo a Entretenimiento al final del bloque lo desbloquea
+// automáticamente en el siguiente nivel sin tocar la UI.
+function getEntertainmentUnlockLevel(id) {
+  const ids = listIds().filter(
+    (moduleId) => (all()[moduleId]?.category ?? 'core') === 'entretenimiento',
+  );
+  const index = ids.indexOf(id);
+  return index >= 0 ? ENTERTAINMENT_START_LEVEL + index : undefined;
 }
 
 export function registerModule(id, loaderOrEntry, meta = {}) {
@@ -141,13 +170,11 @@ export async function loadEnabled(user) {
 
 // Todos los módulos registrados con su meta y configuración (usar al abrir el panel "+").
 export async function listModules() {
-  return Promise.all(
-    listIds().map(async (id) => {
-      const cfg = getModuleConfig(id);
-      return {
-        ...cfg,
-        module: await loadModule(id),
-      };
-    }),
-  );
+  return listIds().map((id) => {
+    const cfg = getModuleConfig(id);
+    return {
+      ...cfg,
+      module: { meta: cfg.meta },
+    };
+  });
 }

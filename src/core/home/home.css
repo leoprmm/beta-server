@@ -120,18 +120,23 @@
 }
 
 .home-postit {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
-  min-height: 92px;
-  padding: 12px 14px;
+  width: min(100%, 260px);
+  min-height: 112px;
+  margin: 0 auto;
+  padding: 16px 16px 12px;
   text-align: left;
   background: var(--postit-bg);
   color: var(--fg);
   border: 1px solid var(--postit-border);
   border-top: 3px solid var(--postit-accent);
-  border-radius: 4px 10px 10px 10px;
+  border-radius: 5px 8px 12px 8px;
+  box-shadow: 0 5px 14px rgb(0 0 0 / 0.12);
+  overflow: hidden;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -142,11 +147,11 @@
 }
 
 .home-postit.is-tilt-left {
-  transform: rotate(-0.6deg);
+  transform: rotate(-1.1deg);
 }
 
 .home-postit.is-tilt-right {
-  transform: rotate(0.6deg);
+  transform: rotate(1.1deg);
 }
 
 .home-postit:hover {
@@ -160,6 +165,34 @@
 .home-postit.is-struck {
   opacity: 0.56;
   transform: rotate(0deg) scale(0.98);
+}
+
+/* Esquina doblada de papel, hecha solo con CSS. */
+.home-postit::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 26px;
+  height: 26px;
+  background: linear-gradient(135deg, var(--postit-border) 49%, var(--surface) 50%);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.home-postit::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 38px;
+  height: 8px;
+  background: color-mix(in srgb, var(--postit-accent) 38%, transparent);
+  border-radius: 2px;
+  transform: translateX(-50%) rotate(-2deg);
+  opacity: 0.75;
+  pointer-events: none;
 }
 
 .home-postit-text {
