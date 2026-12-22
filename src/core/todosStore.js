@@ -295,16 +295,10 @@ export async function toggleTodo(id) {
   return result;
 }
 
-// Elimina un todo optimísticamente; si estaba completado revierte su XP.
+// Elimina un todo optimísticamente sin modificar la XP ya ganada.
 export async function deleteTodo(id) {
   const current = getTodoById(id);
   if (!current) return false;
-
-  const revertReward = current.done && current.xpAwarded ? awardedAmountOf(current) : { xp: 0 };
-  const rewardOp =
-    revertReward.xp
-      ? applyRewardOptimistic({ xp: -revertReward.xp })
-      : null;
 
   items = items.filter((t) => t.id !== id);
   emit();
@@ -312,15 +306,11 @@ export async function deleteTodo(id) {
   enqueueForId(id, async () => {
     try {
       await repo.remove(COLLECTION, id);
-      if (rewardOp) await rewardOp.persisted;
     } catch (err) {
       console.error('[todosStore] error al eliminar todo, revirtiendo:', err);
       if (!items.some((t) => t.id === current.id)) {
         items = [...items, current];
         emit();
-      }
-      if (revertReward.xp) {
-        applyRewardOptimistic({ xp: revertReward.xp });
       }
     }
   });
