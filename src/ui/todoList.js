@@ -2,6 +2,8 @@
 import './todoList.css';
 import { formatDateShort, todayYmd } from '../core/dateUtils.js';
 import { deleteTodo, toggleTodo } from '../core/todosStore.js';
+import { getMindSpaces, subscribeMindSpaces, addMindEntry } from '../core/mindStore.js';
+import { updateTodo } from '../core/todosStore.js';
 
 const DELETE_EXIT_MS = 220;
 
@@ -19,6 +21,12 @@ const TRASH_ICON = `
     <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
     <path d="M10 11v6" />
     <path d="M14 11v6" />
+  </svg>
+`;
+
+const MIND_ICON = `
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 5a3.5 3.5 0 0 0-6.5 1.8A3.5 3.5 0 0 0 4 10.5a3.5 3.5 0 0 0 1.2 5.7A3.8 3.8 0 0 0 12 18.5a3.8 3.8 0 0 0 6.8-2.3A3.5 3.5 0 0 0 20 10.5a3.5 3.5 0 0 0-1.5-3.7A3.5 3.5 0 0 0 12 5z"/>
   </svg>
 `;
 
@@ -57,6 +65,10 @@ export function createTodoList(
   let renderedOnce = false;
   const knownIds = new Set();
   const exitingTimers = new Map();
+  let mindSpaces = getMindSpaces();
+  const unsubMind = subscribeMindSpaces((spaces) => {
+    mindSpaces = Array.isArray(spaces) ? spaces : [];
+  });
 
   const findItem = (id) => {
     for (const g of groups) {
@@ -68,10 +80,11 @@ export function createTodoList(
 
   function setCardButtonsDisabled(li, disabled) {
     if (!li?._refs) return;
-    const { xpBtn, editBtn, deleteBtn } = li._refs;
+    const { xpBtn, editBtn, deleteBtn, mindBtn } = li._refs;
     xpBtn.disabled = disabled;
     editBtn.disabled = disabled;
     deleteBtn.disabled = disabled;
+    if (mindBtn) mindBtn.disabled = disabled;
   }
 
   function createCard(item) {
@@ -88,22 +101,31 @@ export function createTodoList(
     const xpBtn = actionBtn('btn-xp', 'toggle', '');
     const editBtn = iconActionBtn('todo-edit-btn', 'edit', 'Editar', PENCIL_ICON);
     const deleteBtn = iconActionBtn('todo-delete-btn', 'delete', 'Eliminar', TRASH_ICON);
+    const mindBtn = iconActionBtn('todo-mind-btn', 'mind', 'Guardar en Mind', MIND_ICON);
+    mindBtn.hidden = item.dueDate !== null;
     const actions = el('div', 'todo-actions');
-    actions.append(xpBtn, editBtn, deleteBtn);
+    actions.append(xpBtn, editBtn, deleteBtn, mindBtn);
 
     li.append(head, metaEl, actions);
-    li._refs = { titleEl, badgeEl, metaEl, xpBtn, editBtn, deleteBtn };
+    li._refs = { titleEl, badgeEl, metaEl, xpBtn, editBtn, deleteBtn, mindBtn };
     return li;
   }
 
   function patchCard(li, item, today) {
-    const { titleEl, badgeEl, metaEl, xpBtn } = li._refs;
+    const { titleEl, badgeEl, metaEl, xpBtn, mindBtn } = li._refs;
     const isExiting = exitingTimers.has(item.id);
     li.classList.toggle('is-done', item.done);
     li.classList.toggle('todo-item--exiting', isExiting);
     setCardButtonsDisabled(li, isExiting);
     if (titleEl.textContent !== item.title) titleEl.textContent = item.title;
     badgeEl.hidden = !(item.dueDate === null && showNoteBadge);
+    if (mindBtn) {
+      mindBtn.hidden = item.dueDate !== null;
+      const saved = Boolean(item.savedToMind || item.savedToMindSpaceId);
+      mindBtn.classList.toggle('is-active', saved);
+      mindBtn.setAttribute('aria-pressed', String(saved));
+      mindBtn.title = saved ? 'Guardada en Mind' : 'Guardar en Mind';
+    }
 
     if (item.dueDate) {
       const isOverdue = !item.done && item.dueDate < today;
@@ -125,7 +147,7 @@ export function createTodoList(
     // El botón solo dice "XP"; el estado hecho se distingue por aria-pressed (outline) y la tarjeta .is-done.
     if (xpBtn.textContent !== 'XP') xpBtn.textContent = 'XP';
     xpBtn.setAttribute('aria-pressed', String(item.done));
-    xpBtn.title = item.done ? 'Desmarcar (revierte XP y monedas)' : 'Completar';
+    xpBtn.title = item.done ? 'Desmarcar (revierte XP)' : 'Completar';
   }
 
   function render(nextGroups, nextEmpty) {
@@ -224,13 +246,20 @@ export function createTodoList(
   }
 
   function showFloatReward(id, res) {
-    if (!res || (!res.xp && !res.coins)) return;
+    if (res?._feedback) {
+      const target = root.querySelector(`[data-id="${CSS.escape(id)}"]`) ?? root;
+      const f = el('span', 'float-reward', res._feedback);
+      f.addEventListener('animationend', () => f.remove(), { once: true });
+      target.append(f);
+      return;
+    }
+    if (!res || !res.xp) return;
     const target = root.querySelector(`[data-id="${CSS.escape(id)}"]`) ?? root;
     const sign = (n) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
     const f = el(
       'span',
       `float-reward${res.undone ? ' is-undo' : ''}`,
-      `${sign(res.xp)} XP · ${sign(res.coins)} ◎${res.leveledUp ? ' · ¡Nivel!' : ''}`,
+      `${sign(res.xp)} XP${res.leveledUp ? ' · ¡Nivel!' : ''}`,
     );
     f.addEventListener('animationend', () => f.remove(), { once: true });
     target.append(f);
@@ -276,6 +305,24 @@ export function createTodoList(
   }
 
   async function onClick(e) {
+    const choice = e.target.closest('[data-space-id]');
+    if (choice) {
+      const li = choice.closest('li.todo-item[data-id]');
+      const id = li?.dataset.id;
+      const item = id && findItem(id);
+      if (!item) return;
+      await addMindEntry(choice.dataset.spaceId, item.title);
+      await updateTodo(id, {
+        title: item.title,
+        dueDate: item.dueDate,
+        savedToMind: true,
+        savedToMindSpaceId: choice.dataset.spaceId,
+      });
+      choice.closest('.todo-mind-popover')?.remove();
+      const space = mindSpaces.find((s) => s.id === choice.dataset.spaceId);
+      showFloatReward(id, { xp: 0, leveledUp: false, _feedback: `Guardada en ${space?.title ?? 'Mind'} ✓` });
+      return;
+    }
     const btn = e.target.closest('[data-action]');
     if (!btn || btn.disabled) return;
     const li = btn.closest('li.todo-item[data-id]');
@@ -294,6 +341,21 @@ export function createTodoList(
       onEdit?.(item, btn);
     } else if (action === 'delete') {
       await animateAndDelete(li, id);
+    } else if (action === 'mind') {
+      li.querySelector('.todo-mind-popover')?.remove();
+      const popover = el('div', 'todo-mind-popover');
+      popover.setAttribute('role', 'menu');
+      if (!mindSpaces.length) {
+        popover.append(el('span', 'todo-mind-empty', 'Crea un espacio en Mind primero'));
+      } else {
+        for (const space of mindSpaces) {
+          const choice = el('button', 'todo-mind-choice', space.title);
+          choice.type = 'button';
+          choice.dataset.spaceId = space.id;
+          popover.append(choice);
+        }
+      }
+      li.append(popover);
     }
   }
 
@@ -302,6 +364,7 @@ export function createTodoList(
   return {
     render,
     destroy() {
+      unsubMind();
       root.removeEventListener('click', onClick);
       for (const entry of exitingTimers.values()) {
         entry.finish();

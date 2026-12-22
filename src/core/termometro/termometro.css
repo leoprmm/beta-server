@@ -56,6 +56,47 @@
 .termo-card {
   display: grid;
   gap: 14px;
+  border: 1.5px solid var(--importance-color, var(--border));
+}
+
+@media (min-width: 768px) and (min-height: 500px) and (orientation: landscape),
+       (min-width: 1200px) {
+  .termo-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .termo-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.termo-danger-bar {
+  height: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.termo-danger-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--danger-p, 0));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.termo-danger-bar.is-green .termo-danger-fill {
+  background: var(--danger-green);
+}
+
+.termo-danger-bar.is-yellow .termo-danger-fill {
+  background: var(--danger-yellow);
+}
+
+.termo-danger-bar.is-red .termo-danger-fill {
+  background: var(--danger-red);
 }
 
 .termo-card-top {

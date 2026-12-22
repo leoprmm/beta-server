@@ -16,10 +16,11 @@ const DOC_ID = 'modules';
 export const PROTECTED_ID = 'home';
 
 // Quita ids desconocidos, respeta permisos de categoría y bloqueos por nivel, fuerza 'home' y ordena.
-export function sanitize(ids, { level = null, user = null } = {}) {
+export function sanitize(ids, { level = null, user = null, unlocked = null } = {}) {
+  const permanent = new Set(Array.isArray(unlocked) ? unlocked : []);
   const valid = (Array.isArray(ids) ? ids : []).filter((id) => {
     if (!hasModule(id)) return false;
-    if (level !== null && isModuleLocked(id, level)) return false;
+    if (level !== null && !permanent.has(id) && isModuleLocked(id, level)) return false;
     if (user && !canAccessModule(user, getModuleConfig(id))) return false;
     return true;
   });
@@ -66,7 +67,7 @@ export async function loadModulesPrefs(
   const hasStale = rawEnabled.some((id) => !hasModule(id));
   const merged = hasStale ? [...rawEnabled, ...defaults] : rawEnabled;
   // Si aún no se hidrató el nivel desde Firestore, no recortar módulos por nivel para evitar pérdida.
-  const enabled = sanitize(merged, { level: hydrated ? level : null, user });
+  const enabled = sanitize(merged, { level: hydrated ? level : null, user, unlocked });
 
   const profileUnlocked = sanitizeUnlocked(profileDoc?.unlockedModules);
   const profileEnabled = Array.isArray(profileDoc?.enabledModules) ? profileDoc.enabledModules : [];
@@ -100,7 +101,7 @@ export async function saveModulesPrefs(
   { enabled, unlocked },
   { level = null, user = null } = {},
 ) {
-  const nextEnabled = sanitize(enabled, { level, user });
+  const nextEnabled = sanitize(enabled, { level, user, unlocked });
   const nextUnlocked = sanitizeUnlocked(unlocked);
   await Promise.all([
     repo.save(COLLECTION, {

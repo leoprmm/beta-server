@@ -26,14 +26,8 @@ function normalizeEntry(raw) {
     id: typeof raw?.id === 'string' && raw.id ? raw.id : newId('e'),
     text: typeof raw?.text === 'string' ? raw.text : '',
     createdAt: typeof raw?.createdAt === 'number' ? raw.createdAt : Date.now(),
-    done: typeof raw?.done === 'boolean'
-      ? raw.done
-      : typeof raw?.completed === 'boolean'
-        ? raw.completed
-        : false,
     xpAwarded: Boolean(raw?.xpAwarded),
     rewardedXp: typeof raw?.rewardedXp === 'number' ? raw.rewardedXp : 0,
-    rewardedCoins: typeof raw?.rewardedCoins === 'number' ? raw.rewardedCoins : 0,
   };
 }
 
@@ -48,6 +42,13 @@ export function normalizeMindSpace(doc) {
     createdAt,
     updatedAt,
     entries: rawEntries.map(normalizeEntry),
+    linkedEventId: typeof doc?.linkedEventId === 'string' ? doc.linkedEventId : null,
+    thermometerId: typeof doc?.thermometerId === 'string'
+      ? doc.thermometerId
+      : typeof doc?.linkedEventId === 'string'
+        ? doc.linkedEventId
+        : null,
+    linkedImportance: typeof doc?.linkedImportance === 'number' ? doc.linkedImportance : null,
     schemaVersion: doc?.schemaVersion ?? 1,
   };
 }
@@ -155,7 +156,7 @@ export function subscribeMindSpaces(fn) {
   };
 }
 
-export async function createMindSpace({ title, id = null }) {
+export async function createMindSpace({ title, id = null, linkedEventId = null, linkedImportance = null }) {
   const cleanTitle = String(title ?? '').trim();
   if (!cleanTitle) return null;
 
@@ -166,6 +167,8 @@ export async function createMindSpace({ title, id = null }) {
     createdAt: now,
     updatedAt: now,
     entries: [],
+    linkedEventId,
+    linkedImportance,
     schemaVersion: 1,
   });
 
@@ -185,17 +188,46 @@ export async function createMindSpace({ title, id = null }) {
   return nextSpace;
 }
 
-export async function ensureMindSpace({ id = null, title }) {
+export async function ensureMindSpace({ id = null, title, linkedEventId = null, linkedImportance = null }) {
   const cleanTitle = String(title ?? '').trim();
   if (!cleanTitle) return null;
   if (id) {
     const linked = getMindSpaceById(id);
-    if (linked) return linked;
+    if (linked) {
+      return mutateSpace(
+        id,
+        (cur) => ({
+          ...cur,
+          title: cleanTitle,
+          linkedEventId: linkedEventId ?? cur.linkedEventId ?? null,
+          linkedImportance: linkedImportance ?? cur.linkedImportance ?? null,
+          updatedAt: Date.now(),
+        }),
+        'error al vincular espacio Mind',
+      );
+    }
   }
   const existing = spaces.find((space) =>
     space.title.trim().toLocaleLowerCase() === cleanTitle.toLocaleLowerCase(),
   );
-  return existing ?? createMindSpace({ id: id ?? undefined, title: cleanTitle });
+  return existing
+    ? mutateSpace(
+        existing.id,
+        (cur) => ({
+          ...cur,
+          title: cleanTitle,
+          linkedEventId: linkedEventId ?? cur.linkedEventId ?? null,
+          linkedImportance: linkedImportance ?? cur.linkedImportance ?? null,
+          updatedAt: Date.now(),
+        }),
+        'error al vincular espacio Mind',
+      )
+    : createMindSpace({
+        id: id ?? undefined,
+        title: cleanTitle,
+        linkedEventId,
+        linkedImportance,
+      });
 }
 
 function mutateSpace(id, updater, errLabel) {
@@ -230,7 +262,7 @@ export async function renameMindSpace(id, newTitle) {
   );
 }
 
-// Vacía todas las entradas del espacio sin restar XP ni monedas ya ganadas.
+// Vacía todas las entradas del espacio sin restar XP ya ganado.
 export async function clearMindSpaceEntries(id) {
   return mutateSpace(
     id,
@@ -242,6 +274,10 @@ export async function clearMindSpaceEntries(id) {
 export async function deleteMindSpace(id) {
   const current = getMindSpaceById(id);
   if (!current) return false;
+  const linkedEventId =
+    current.thermometerId ||
+    current.linkedEventId ||
+    null;
 
   spaces = spaces.filter((s) => s.id !== id);
   emit();
@@ -249,6 +285,9 @@ export async function deleteMindSpace(id) {
   enqueueForId(id, async () => {
     try {
       await repo.remove(COLLECTION, id);
+      if (linkedEventId) {
+        await repo.remove('termometroEvents', linkedEventId).catch(() => {});
+      }
     } catch (err) {
       console.error('[mindStore] error al eliminar espacio, revirtiendo:', err);
       if (!spaces.some((s) => s.id === current.id)) {
@@ -271,7 +310,6 @@ export async function addMindEntry(spaceId, text) {
     createdAt: now,
     xpAwarded: false,
     rewardedXp: 0,
-    rewardedCoins: 0,
   });
 
   const updated = mutateSpace(
@@ -303,24 +341,7 @@ export async function updateMindEntry(spaceId, entryId, text) {
   );
 }
 
-export async function toggleMindEntryDone(spaceId, entryId) {
-  const current = getMindSpaceById(spaceId);
-  const entry = current?.entries.find((e) => e.id === entryId);
-  if (!current || !entry) return null;
-  return mutateSpace(
-    spaceId,
-    (cur) => ({
-      ...cur,
-      entries: cur.entries.map((e) =>
-        e.id === entryId ? { ...e, done: !Boolean(e.done), updatedAt: Date.now() } : e,
-      ),
-      updatedAt: Date.now(),
-    }),
-    'error al cambiar el estado de la entrada',
-  );
-}
-
-// Otorga o revierte XP/monedas de una entrada usando la misma mecánica reversible de Lighter.
+// Otorga o revierte XP de una entrada usando la misma mecánica reversible de Lighter.
 export async function toggleMindEntryXp(spaceId, entryId) {
   const current = getMindSpaceById(spaceId);
   const entry = current?.entries.find((e) => e.id === entryId);
@@ -332,15 +353,14 @@ export async function toggleMindEntryXp(spaceId, entryId) {
   let result;
 
   if (!entry.xpAwarded) {
-    delta = { xp: base.xp, coins: base.coins };
+    delta = { xp: base.xp };
     nextEntry = {
       ...entry,
       xpAwarded: true,
       rewardedXp: base.xp,
-      rewardedCoins: base.coins,
     };
     const rewardOp = applyRewardOptimistic(delta);
-    result = { xp: base.xp, coins: base.coins, leveledUp: Boolean(rewardOp?.leveledUp), undone: false };
+    result = { xp: base.xp, leveledUp: Boolean(rewardOp?.leveledUp), undone: false };
 
     const updated = {
       ...current,
@@ -358,23 +378,21 @@ export async function toggleMindEntryXp(spaceId, entryId) {
         console.error('[mindStore] error al otorgar XP de entrada, revirtiendo:', err);
         spaces = sortSpaces(spaces.map((s) => (s.id === spaceId ? current : s)));
         emit();
-        applyRewardOptimistic({ xp: -delta.xp, coins: -delta.coins });
+        applyRewardOptimistic({ xp: -delta.xp });
       }
     });
     return result;
   }
 
   const revXp = entry.rewardedXp > 0 ? entry.rewardedXp : base.xp;
-  const revCoins = entry.rewardedCoins > 0 ? entry.rewardedCoins : base.coins;
-  delta = { xp: -revXp, coins: -revCoins };
+  delta = { xp: -revXp };
   nextEntry = {
     ...entry,
     xpAwarded: false,
     rewardedXp: 0,
-    rewardedCoins: 0,
   };
   const rewardOp = applyRewardOptimistic(delta);
-  result = { xp: -revXp, coins: -revCoins, leveledUp: false, undone: true };
+  result = { xp: -revXp, leveledUp: false, undone: true };
 
   const updated = {
     ...current,
@@ -392,7 +410,7 @@ export async function toggleMindEntryXp(spaceId, entryId) {
       console.error('[mindStore] error al revertir XP de entrada, revirtiendo:', err);
       spaces = sortSpaces(spaces.map((s) => (s.id === spaceId ? current : s)));
       emit();
-      applyRewardOptimistic({ xp: -delta.xp, coins: -delta.coins });
+      applyRewardOptimistic({ xp: -delta.xp });
     }
   });
   return result;

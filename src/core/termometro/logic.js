@@ -101,3 +101,30 @@ export function formatTarget(ms) {
 
 // Nivel de importancia -> índice del token de color del medidor (5 = más crítico = --gauge-1).
 export const gaugeIndexForImportance = (importance) => 6 - clampImportance(importance);
+
+export function importanceColorToken(importance) {
+  return `var(--importance-${clampImportance(importance)})`;
+}
+
+export function getDangerState(targetAt, now = Date.now()) {
+  const target = new Date(targetAt);
+  const current = new Date(now);
+  if (Number.isNaN(target.getTime()) || Number.isNaN(current.getTime())) {
+    return { tone: 'green', percent: 0.2, label: 'Sin fecha' };
+  }
+
+  const targetDay = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
+  const today = new Date(current.getFullYear(), current.getMonth(), current.getDate()).getTime();
+  const days = Math.ceil((targetDay - today) / 86400000);
+
+  if (days <= 2) {
+    const percent = days <= 0 ? 1 : days === 1 ? 0.88 : 0.76;
+    return { tone: 'red', percent, label: days <= 0 ? 'Ya vencido' : days === 1 ? 'Hoy / mañana' : 'Muy urgente' };
+  }
+  if (days <= 7) {
+    const percent = 0.58 + ((7 - days) / 4) * 0.16;
+    return { tone: 'yellow', percent: Math.min(0.74, percent), label: `${days} días` };
+  }
+  const percent = Math.max(0.18, Math.min(0.38, 38 / Math.max(days, 8) * 0.38));
+  return { tone: 'green', percent, label: `${days} días` };
+}

@@ -116,6 +116,20 @@ export const repo = {
     return activeAdapter.removeMany(uidOf(), col, ids);
   },
 
+  async resetUser(targetUid) {
+    if (typeof activeAdapter.resetUser !== 'function') {
+      throw new Error('Reset de usuario no disponible');
+    }
+    return activeAdapter.resetUser(uidOf(), targetUid);
+  },
+
+  async removeUser(targetUid) {
+    if (typeof activeAdapter.removeUser !== 'function') {
+      throw new Error('Eliminación de usuario no disponible');
+    }
+    return activeAdapter.removeUser(uidOf(), targetUid);
+  },
+
   // Devuelve una función para cancelar la suscripción (limpia onSnapshot o listener local).
   subscribe(col, fn) {
     return activeAdapter.subscribe(uidOf(), col, fn);

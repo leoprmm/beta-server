@@ -130,7 +130,15 @@
   margin: 0 auto;
   padding: 16px 16px 12px;
   text-align: left;
-  background: var(--postit-bg);
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 27px,
+      color-mix(in srgb, var(--postit-border) 70%, transparent) 28px,
+      transparent 29px
+    ),
+    var(--postit-bg);
   color: var(--fg);
   border: 1px solid var(--postit-border);
   border-top: 3px solid var(--postit-accent);
@@ -147,7 +155,7 @@
 }
 
 .home-postit.is-tilt-left {
-  transform: rotate(-1.1deg);
+  transform: rotate(-0.4deg);
 }
 
 .home-postit.is-tilt-right {
@@ -224,6 +232,30 @@
 .home-due {
   display: grid;
   gap: 10px;
+}
+
+.home-bottom {
+  display: grid;
+  gap: 14px;
+}
+
+@media (min-width: 768px) and (min-height: 500px) and (orientation: landscape),
+       (min-width: 1200px) {
+  .home-bottom {
+    grid-template-columns: minmax(0, 1fr) 260px;
+    align-items: start;
+  }
+  .home-calendar-strip {
+    gap: 10px;
+  }
+
+  .home-day-btn {
+    min-height: 76px;
+  }
+
+  .home-postits-grid.is-single {
+    grid-template-columns: minmax(260px, 320px);
+  }
 }
 
 @media (max-width: 420px) {

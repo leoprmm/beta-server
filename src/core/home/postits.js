@@ -16,7 +16,13 @@ export function getAppSessionId() {
 
 export function getEligibleNotes(todos) {
   if (!Array.isArray(todos)) return [];
-  return todos.filter((t) => t && !t.done && t.dueDate === null);
+  return todos.filter((t) =>
+    t &&
+    !t.done &&
+    t.dueDate === null &&
+    !t.savedToMind &&
+    !t.savedToMindSpaceId,
+  );
 }
 
 // Selección aleatoria sin sesgo (Fisher-Yates), evitando repetir el lote previo si hay alternativas.

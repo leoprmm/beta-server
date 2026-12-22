@@ -101,7 +101,7 @@ async function mountAppForUser(baseUser, useFirebase) {
   });
   if (seq !== bootSeq) return;
 
-  // 2) Hidrata XP/nivel/monedas desde ese documento real antes de evaluar módulos desbloqueables.
+  // 2) Hidrata XP/nivel desde ese documento real antes de evaluar módulos desbloqueables.
   const initialStats = await initStatsStore(profile.hydratedResult);
   if (seq !== bootSeq) return;
 

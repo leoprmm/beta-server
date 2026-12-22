@@ -164,15 +164,13 @@ export const localAdapter = {
     return () => profileListeners.get(uid)?.delete(fn);
   },
 
-  async applyProgressionDelta(uid, { xpDelta = 0, coinsDelta = 0, xpPerLevel = 100 }) {
+  async applyProgressionDelta(uid, { xpDelta = 0, xpPerLevel = 100 }) {
     const prev = read(profileKey(uid)) ?? {};
     const curXp = Math.max(0, Number(prev?.xp) || 0);
-    const curCoins = Math.max(0, Number(prev?.coins) || 0);
     const nextXp = Math.max(0, curXp + xpDelta);
-    const nextCoins = Math.max(0, curCoins + coinsDelta);
     const nextLevel = Math.floor(nextXp / xpPerLevel) + 1;
-    await this.saveProfile(uid, { xp: nextXp, level: nextLevel, coins: nextCoins });
-    return { xp: nextXp, level: nextLevel, coins: nextCoins };
+    await this.saveProfile(uid, { xp: nextXp, level: nextLevel });
+    return { xp: nextXp, level: nextLevel };
   },
 
   // Mismo contrato que firebaseAdapter.updateProfileAtomic (localStorage es síncrono, sin carreras).
@@ -248,6 +246,43 @@ export const localAdapter = {
       localStorage.removeItem(key(uid, col, id));
     }
     await notify(uid, col);
+  },
+
+  async resetUser(adminUid, targetUid) {
+    for (const colName of ['todos', 'mindSpaces', 'termometroEvents', 'thermometer']) {
+      const p = prefix(targetUid, colName);
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(p)) localStorage.removeItem(k);
+      }
+    }
+    const profile = read(key(targetUid, 'profile', 'main')) ?? read(profileKey(targetUid));
+    const base = profile ?? {};
+    await this.saveProfile(targetUid, {
+      email: base.email ?? '',
+      username: base.username ?? base.displayName ?? 'sin_usuario',
+      usernameLower: base.usernameLower ?? String(base.username ?? base.displayName ?? 'sin_usuario').toLowerCase(),
+      role: base.role ?? 'user',
+      level: 1,
+      xp: 0,
+      streakCurrent: 0,
+      streakBest: 0,
+      lastActiveDate: null,
+      unlockedModules: [],
+      enabledModules: ['home', 'mind', 'todo'],
+      equippedPet: 'default',
+    });
+  },
+
+  async removeUser(adminUid, targetUid) {
+    for (const colName of ['todos', 'mindSpaces', 'termometroEvents', 'thermometer', 'settings']) {
+      const p = prefix(targetUid, colName);
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(p)) localStorage.removeItem(k);
+      }
+    }
+    localStorage.removeItem(profileKey(targetUid));
   },
 
   subscribe(uid, col, fn) {

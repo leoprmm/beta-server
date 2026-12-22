@@ -9,7 +9,7 @@ import {
   resolvePostitSession,
 } from './postits.js';
 
-const TAP_DELAY_MS = 260;
+const TAP_DELAY_MS = 240;
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -41,19 +41,17 @@ export default {
         </div>
         <div class="home-calendar-strip" data-role="calendar"></div>
       </section>
-      <section class="home-postits" data-role="postits-section" aria-label="Notas rápidas" hidden>
-        <div class="home-section-head">
-          <h2>Notas</h2>
-          <span class="home-postit-hint text-muted">1 toque tacha · 2 toques nueva nota</span>
-        </div>
-        <div class="home-postits-grid" data-role="postits-grid"></div>
-      </section>
+      <div class="home-bottom">
       <section class="home-due">
         <div class="home-section-head">
           <h2>Hoy</h2>
         </div>
         <div data-role="list"></div>
-      </section>`;
+      </section>
+      <section class="home-postits" data-role="postits-section" aria-label="Notas rápidas">
+        <div class="home-postits-grid" data-role="postits-grid"></div>
+      </section>
+      </div>`;
 
     const q = (r) => container.querySelector(`[data-role="${r}"]`);
     const calendarEl = q('calendar');
@@ -122,8 +120,11 @@ export default {
         .filter((t) => t && !t.done && t.dueDate === null);
 
       if (!activeNotes.length) {
-        postitsSection.hidden = true;
-        postitsGrid.replaceChildren();
+        postitsSection.hidden = false;
+        postitsGrid.classList.add('is-single');
+        const empty = el('div', 'home-postit is-empty');
+        empty.setAttribute('aria-label', 'Hoja de notas vacía');
+        postitsGrid.replaceChildren(empty);
         return;
       }
 
@@ -217,6 +218,11 @@ export default {
         timer: setTimeout(() => {
           pendingTap = null;
           toggleStrike(id);
+          setTimeout(() => {
+            const item = getTodoById(id);
+            if (item && !item.done) toggleTodo(id);
+            evaluatePostits();
+          }, 300);
         }, TAP_DELAY_MS),
       };
     };

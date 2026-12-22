@@ -101,7 +101,7 @@ export const firebaseAdapter = {
             }),
             { merge: true },
           );
-          // merge: true garantiza nunca sobrescribir xp, level, coins, unlockedModules ni rachas.
+          // merge: true garantiza nunca sobrescribir xp, level, unlockedModules ni rachas.
           const profile = stripUndefined({
             username: candidate,
             usernameLower: lower,
@@ -217,23 +217,20 @@ export const firebaseAdapter = {
     );
   },
 
-  // Aplica delta de XP/monedas de forma atómica en users/{uid} para impedir sobrescrituras a Nivel 1.
-  async applyProgressionDelta(uid, { xpDelta = 0, coinsDelta = 0, xpPerLevel = 100 }) {
+  // Aplica delta de XP de forma atómica en users/{uid}.
+  async applyProgressionDelta(uid, { xpDelta = 0, xpPerLevel = 100 }) {
     const database = assertDb();
     return runTransaction(database, async (tx) => {
       const ref = userRef(uid);
       const snap = await tx.get(ref);
       const current = snap.exists() ? snap.data() : {};
       const curXp = Math.max(0, Number(current?.xp) || 0);
-      const curCoins = Math.max(0, Number(current?.coins) || 0);
       const nextXp = Math.max(0, curXp + xpDelta);
-      const nextCoins = Math.max(0, curCoins + coinsDelta);
       const nextLevel = Math.floor(nextXp / xpPerLevel) + 1;
       const now = Date.now();
       const patch = {
         xp: nextXp,
         level: nextLevel,
-        coins: nextCoins,
         schemaVersion: SCHEMA_VERSION,
         updatedAt: now,
       };
@@ -321,6 +318,57 @@ export const firebaseAdapter = {
       }
       await batch.commit();
     }
+  },
+
+  async resetUser(adminUid, targetUid) {
+    const database = assertDb();
+    if (!targetUid) throw new Error('Usuario objetivo inválido');
+    const targetRef = userRef(targetUid);
+    const snap = await getDoc(targetRef);
+    if (!snap.exists()) throw new Error('Usuario no encontrado');
+    const current = snap.data();
+    const batch = writeBatch(database);
+
+    for (const colName of ['todos', 'mindSpaces', 'termometroEvents', 'thermometer']) {
+      const docs = await getDocs(colRef(targetUid, colName));
+      for (const item of docs.docs) batch.delete(item.ref);
+    }
+
+    batch.set(
+      targetRef,
+      stripUndefined({
+        email: current.email ?? '',
+        username: current.username ?? current.displayName ?? 'sin_usuario',
+        usernameLower: current.usernameLower ?? String(current.username ?? current.displayName ?? 'sin_usuario').toLowerCase(),
+        role: current.role ?? 'user',
+        level: 1,
+        xp: 0,
+        streakCurrent: 0,
+        streakBest: 0,
+        lastActiveDate: null,
+        unlockedModules: [],
+        enabledModules: ['home', 'mind', 'todo'],
+        equippedPet: 'default',
+        schemaVersion: SCHEMA_VERSION,
+        updatedAt: Date.now(),
+      }),
+      { merge: true },
+    );
+    await batch.commit();
+  },
+
+  async removeUser(adminUid, targetUid) {
+    const database = assertDb();
+    if (!targetUid) throw new Error('Usuario objetivo inválido');
+    for (const colName of ['todos', 'mindSpaces', 'termometroEvents', 'thermometer', 'settings']) {
+      const docs = await getDocs(colRef(targetUid, colName));
+      for (let i = 0; i < docs.docs.length; i += 450) {
+        const batch = writeBatch(database);
+        for (const item of docs.docs.slice(i, i + 450)) batch.delete(item.ref);
+        await batch.commit();
+      }
+    }
+    await deleteDoc(userRef(targetUid));
   },
 
   // Devuelve la función unsubscribe de onSnapshot para limpiar en unmount().

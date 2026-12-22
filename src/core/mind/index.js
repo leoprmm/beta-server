@@ -13,10 +13,10 @@ import {
   formatSpaceForAI,
   renameMindSpace,
   subscribeMindSpaces,
-  toggleMindEntryDone,
   toggleMindEntryXp,
   updateMindEntry,
 } from '../mindStore.js';
+import { clampImportance, importanceColorToken } from '../termometro/logic.js';
 
 const DELETE_EXIT_MS = 220;
 
@@ -64,6 +64,7 @@ export default {
 
   mount(container, ctx) {
     let spaces = [];
+    let termEvents = [];
     let activeSpaceId = null;
     let searchQuery = '';
     let editingTitle = false;
@@ -123,11 +124,11 @@ export default {
           <button type="button" class="btn btn-sm btn-ghost mind-clear-btn" data-role="clear-space" hidden>Vaciar</button>
           <button
             type="button"
-            class="todo-icon-btn todo-edit-btn"
+            class="btn btn-sm btn-ghost mind-edit-space-btn"
             data-role="edit-space"
             aria-label="Editar título"
             title="Editar título"
-          >${PENCIL_ICON}</button>
+          >Editar</button>
           <button
             type="button"
             class="todo-icon-btn todo-delete-btn mind-delete-space-btn"
@@ -255,6 +256,13 @@ export default {
       render();
     }
 
+    function getLinkedTermEvent(space) {
+      return termEvents.find((event) =>
+        event?.mindSpaceId === space.id ||
+        (space.linkedEventId && event?.id === space.linkedEventId),
+      ) ?? null;
+    }
+
     function renderSpacesList() {
       if (!spaces.length) {
         spacesGrid.replaceChildren(
@@ -268,6 +276,14 @@ export default {
           const btn = el('button', 'mind-space-item');
           btn.type = 'button';
           btn.dataset.spaceId = space.id;
+          const linkedEvent = getLinkedTermEvent(space);
+          const importance = clampImportance(
+            linkedEvent?.importance ?? space.linkedImportance ?? 0,
+          );
+          if (linkedEvent || space.linkedEventId) {
+            btn.classList.add('is-linked-termometro');
+            btn.style.setProperty('--linked-color', importanceColorToken(importance));
+          }
           const title = el('strong', 'mind-space-title', space.title);
           const meta = el(
             'span',
@@ -311,20 +327,9 @@ export default {
       const main = el('div', 'mind-entry-main');
       const timeEl = el('span', 'mind-entry-time text-muted', formatTimeHm(entry.createdAt));
       const textEl = el('p', 'mind-entry-text', entry.text);
-      textEl.classList.toggle('is-done', Boolean(entry.done));
       main.append(timeEl, textEl);
 
       const actions = el('div', 'mind-entry-actions');
-
-      const doneBtn = el(
-        'button',
-        `btn btn-sm mind-entry-done-btn${entry.done ? ' is-done' : ''}`,
-        entry.done ? '✓ Hecha' : 'Palomear',
-      );
-      doneBtn.type = 'button';
-      doneBtn.dataset.entryAction = 'toggle-done';
-      doneBtn.setAttribute('aria-pressed', String(Boolean(entry.done)));
-      doneBtn.title = entry.done ? 'Marcar como pendiente' : 'Marcar como completada';
 
       const xpBtn = el(
         'button',
@@ -334,7 +339,7 @@ export default {
       xpBtn.type = 'button';
       xpBtn.dataset.entryAction = 'toggle-xp';
       xpBtn.setAttribute('aria-pressed', String(entry.xpAwarded));
-      xpBtn.title = entry.xpAwarded ? 'Revertir XP y monedas' : 'Otorgar XP';
+      xpBtn.title = entry.xpAwarded ? 'Revertir XP' : 'Otorgar XP';
 
       const editBtn = el('button', 'todo-icon-btn todo-edit-btn');
       editBtn.type = 'button';
@@ -351,13 +356,12 @@ export default {
       deleteBtn.innerHTML = TRASH_ICON;
 
       if (isExiting) {
-        doneBtn.disabled = true;
         xpBtn.disabled = true;
         editBtn.disabled = true;
         deleteBtn.disabled = true;
       }
 
-      actions.append(doneBtn, xpBtn, editBtn, deleteBtn);
+      actions.append(xpBtn, editBtn, deleteBtn);
 
       li.append(main, actions);
       return li;
@@ -431,6 +435,16 @@ export default {
       detailTitleEl.hidden = editingTitle;
       renameForm.hidden = !editingTitle;
       detailMetaEl.textContent = `${entriesCountLabel(space.entries.length)} · creado el ${formatDmy(space.createdAt)}`;
+      detailView.classList.remove('is-linked-termometro');
+      detailView.style.removeProperty('--linked-color');
+      const linkedEvent = getLinkedTermEvent(space);
+      if (linkedEvent || space.linkedEventId) {
+        const importance = clampImportance(
+          linkedEvent?.importance ?? space.linkedImportance ?? 0,
+        );
+        detailView.classList.add('is-linked-termometro');
+        detailView.style.setProperty('--linked-color', importanceColorToken(importance));
+      }
       clearSpaceBtn.hidden = space.entries.length === 0;
       if (space.entries.length === 0 && clearConfirming) resetSpaceConfirms();
       renderEntries(space);
@@ -619,8 +633,6 @@ export default {
 
       if (action === 'toggle-xp') {
         await toggleMindEntryXp(space.id, entryId);
-      } else if (action === 'toggle-done') {
-        await toggleMindEntryDone(space.id, entryId);
       } else if (action === 'edit') {
         editingEntryId = entryId;
         renderEntries(space);
@@ -706,6 +718,10 @@ export default {
       }
       render();
     });
+    const unsubTermEvents = ctx.repo.subscribe('termometroEvents', (docs) => {
+      termEvents = Array.isArray(docs) ? docs : [];
+      render();
+    });
 
     function linkedSpaceIdFromHash() {
       const match = /^#\/mind\/([^/?]+)/.exec(location.hash);
@@ -724,6 +740,7 @@ export default {
 
     cleanup = [
       unsub,
+      unsubTermEvents,
       () => window.removeEventListener('hashchange', onMindHashChange),
       flushExitingEntries,
       resetSpaceConfirms,

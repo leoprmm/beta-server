@@ -11,7 +11,7 @@ export const ICONS = {
   track: '<rect x="3" y="4" width="18" height="16" rx="3"/><path class="cut" d="M6.5 13h2.5l2-4.5 2.5 7 2-3.5H17.5"/>',
   // Termómetro de contorno único, idéntico al resto de los íconos monocromáticos del nav.
   termometro:
-    '<path d="M14 14.3V5a2 2 0 0 0-4 0v9.3a4 4 0 1 0 4 0z"/><path d="M12 7v8"/><path d="M18 8h-2M18 12h-2"/>',
+    '<path d="M4 14.5a8 8 0 0 1 16 0"/><path d="M12 14.5l-5.2-4.1"/><circle cx="12" cy="14.5" r="1.8"/><path d="M12 6.5v2M7 8.2l1.2 1.7M17 8.2l-1.2 1.7M4.8 11.8l1.8.7M19.2 11.8l-1.8.7"/>',
   default: '<circle cx="12" cy="12" r="9"/>',
 };
 

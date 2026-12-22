@@ -4,12 +4,6 @@ import './track.css';
 import { formatLastSeen, todayYmd } from '../../core/dateUtils.js';
 import { consolidateProfiles, formatCompactNumber, normalizeUserRow } from './profiles.js';
 
-const COIN_ICON = `
-<svg class="track-coin-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-  <circle cx="8" cy="8" r="6"/>
-  <circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/>
-</svg>`;
-
 // La cuadrícula del perfil siempre tiene 9 espacios (3x3); los no usados quedan como slots vacíos.
 const GRID_SLOTS = 9;
 
@@ -51,12 +45,6 @@ function renderGrid(u) {
     metricCell({ top: 'Nivel', value: String(u.level), label: `Nivel ${u.level}` }),
     metricCell({ top: 'XP', value: formatCompactNumber(u.xp), label: `${u.xp} XP` }),
     metricCell({
-      top: COIN_ICON,
-      topHtml: true,
-      value: formatCompactNumber(u.coins),
-      label: `${u.coins} monedas`,
-    }),
-    metricCell({
       top: '🔥',
       topClass: 'track-cell-fire',
       value: String(u.streakCurrent),
@@ -88,6 +76,7 @@ export default {
     let loading = false;
     let errorMsg = '';
     let active = true;
+    const resetConfirmId = { id: null, timer: null };
 
     container.innerHTML = `
       <div class="track-head-bar">
@@ -153,9 +142,24 @@ export default {
         el('span', '', `${u.enabledCount} ${u.enabledCount === 1 ? 'módulo' : 'módulos'}`),
       );
       // Solo si hubo cuentas (uids) distintas de la misma persona unidas en esta ficha.
-      if (u.accounts > 1) foot.append(el('span', '', `${u.accounts} cuentas unidas`));
-
-      li.append(top, renderGrid(u), foot);
+      if (u.accounts > 1) {
+        foot.append(el('span', '', `${u.accounts} cuentas unidas`));
+        const cleanupBtn = el('button', 'btn btn-sm track-reset-btn', 'Limpiar duplicado');
+        cleanupBtn.type = 'button';
+        cleanupBtn.dataset.cleanupPrimary = u.uid;
+        foot.append(cleanupBtn);
+      }
+      const actions = el('div', 'track-card-actions');
+      const resetBtn = el(
+        'button',
+        'btn btn-sm track-reset-btn',
+        resetConfirmId.id === u.uid ? `¿Resetear a @${u.username} como nuevo? Toca de nuevo` : 'Resetear usuario',
+      );
+      resetBtn.type = 'button';
+      resetBtn.dataset.resetUid = u.uid;
+      resetBtn.dataset.username = u.username;
+      actions.append(resetBtn);
+      li.append(top, renderGrid(u), foot, actions);
       return li;
     }
 
@@ -226,7 +230,63 @@ export default {
     const onRefresh = () => {
       loadUsers();
     };
+    const onListClick = async (e) => {
+      const cleanupBtn = e.target.closest('[data-cleanup-primary]');
+      if (cleanupBtn) {
+        const primary = cleanupBtn.dataset.cleanupPrimary;
+        const group = users.find((u) => u.uid === primary);
+        if (group && ctx.repo.removeUser) {
+          cleanupBtn.disabled = true;
+          cleanupBtn.textContent = 'Limpiando…';
+          try {
+            for (const uid of group.uids) {
+              if (uid !== primary) await ctx.repo.removeUser(uid);
+            }
+            cleanupBtn.textContent = 'Duplicado limpiado ✓';
+            await loadUsers();
+          } catch (err) {
+            console.error('[track] error al limpiar duplicado:', err);
+            cleanupBtn.textContent = 'No se pudo limpiar';
+            cleanupBtn.disabled = false;
+          }
+        }
+        return;
+      }
+      const btn = e.target.closest('[data-reset-uid]');
+      if (!btn || !ctx.repo.resetUser) return;
+      const uid = btn.dataset.resetUid;
+      const username = btn.dataset.username;
+      if (resetConfirmId.id !== uid) {
+        resetConfirmId.id = uid;
+        if (resetConfirmId.timer) clearTimeout(resetConfirmId.timer);
+        resetConfirmId.timer = setTimeout(() => {
+          resetConfirmId.id = null;
+          if (active) render();
+        }, 5000);
+        render();
+        return;
+      }
+      resetConfirmId.id = null;
+      if (resetConfirmId.timer) clearTimeout(resetConfirmId.timer);
+      btn.disabled = true;
+      btn.textContent = 'Reseteando…';
+      try {
+        await ctx.repo.resetUser(uid);
+        btn.textContent = 'Usuario reseteado ✓';
+        users = users.map((u) =>
+          u.uid === uid
+            ? { ...u, level: 1, xp: 0, streakCurrent: 0, streakBest: 0, enabledCount: 3 }
+            : u,
+        );
+        render();
+      } catch (err) {
+        console.error('[track] error al resetear usuario:', err);
+        btn.textContent = 'No se pudo resetear';
+        btn.disabled = false;
+      }
+    };
     refreshBtn.addEventListener('click', onRefresh);
+    listEl.addEventListener('click', onListClick);
 
     loadUsers();
 
@@ -235,6 +295,8 @@ export default {
         active = false;
       },
       () => refreshBtn.removeEventListener('click', onRefresh),
+      () => listEl.removeEventListener('click', onListClick),
+      () => resetConfirmId.timer && clearTimeout(resetConfirmId.timer),
     ];
   },
 
