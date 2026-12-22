@@ -54,7 +54,7 @@ export function createModulesPanel({
     const allowedCategories = MODULE_CATEGORIES.filter((c) => canAccessCategory(user, c.id));
 
     const chips = [
-      { type: 'all', value: 'all', label: 'Todos', cat: 'core' },
+      { type: 'all', value: 'all', label: 'All', cat: 'core' },
       ...allowedCategories.map((c) => ({
         type: 'category',
         value: c.id,
@@ -72,7 +72,7 @@ export function createModulesPanel({
       chips.push({ type: 'pack', value: pack, label: formatPackLabel(pack), cat: pack });
     }
 
-    // Si el filtro activo ya no existe (por cambio de usuario/permisos), vuelve a 'Todos'.
+    // Si el filtro activo ya no existe (por cambio de usuario/permisos), vuelve a 'All'.
     const stillValid = chips.some(
       (c) => c.type === activeFilter.type && c.value === activeFilter.value,
     );

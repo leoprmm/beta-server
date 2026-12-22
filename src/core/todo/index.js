@@ -2,18 +2,15 @@ import './todo.css';
 import { clearCompletedTodos, subscribeTodos } from '../todosStore.js';
 import { createTodoList } from '../../ui/todoList.js';
 import { quickTodoModal } from '../../ui/quickTodoModal.js';
-import { todayYmd } from '../dateUtils.js';
 
 const FILTERS = [
-  ['dated', 'Pendientes'],
   ['notes', 'Notas'],
   ['done', '✓'],
 ];
 
 const EMPTY = {
-  dated: 'Sin pendientes con fecha.',
-  notes: 'Sin notas rápidas pendientes.',
-  done: 'Aún no has completado ningún To do.',
+  notes: 'Sin notas pendientes.',
+  done: 'Aún no has completado ninguna nota.',
 };
 
 let cleanup = [];
@@ -24,7 +21,7 @@ export default {
 
   mount(container) {
     let items = [];
-    let filter = 'dated';
+    let filter = 'notes';
     let clearConfirming = false;
     let clearTimer = null;
 
@@ -34,9 +31,9 @@ export default {
       </div>
       <div class="todo-toolbar">
         <div class="todo-filters" role="group" aria-label="Filtros"></div>
-        <button type="button" class="btn btn-sm todo-clear-btn" data-role="clear-done" hidden>Limpiar todo</button>
+        <button type="button" class="btn btn-primary btn-sm todo-add-btn" data-role="add" aria-label="Agregar nota">ADD</button>
       </div>
-      <button type="button" class="btn btn-primary btn-sm todo-create-btn" data-role="add">Nuevo pendiente</button>
+      <button type="button" class="btn btn-sm todo-clear-btn" data-role="clear-done" hidden>Limpiar todo</button>
       <div data-role="list"></div>`;
 
     const addBtn = container.querySelector('[data-role="add"]');
@@ -109,33 +106,19 @@ export default {
     };
     clearBtn.addEventListener('click', onClearClick);
 
+    // ADD siempre crea una nota nueva (sin fecha), desde cualquier filtro.
     const onAdd = () => {
-      if (filter === 'dated') {
-        quickTodoModal.openCreate({
-          kind: 'pending',
-          defaultDate: todayYmd(),
-          heading: 'Nuevo pendiente',
-          placeholder: '¿Qué tienes pendiente?',
-          opener: addBtn,
-        });
-      } else if (filter === 'notes') {
-        quickTodoModal.openCreate({
-          kind: 'note',
-          defaultDate: null,
-          heading: 'Nueva nota',
-          placeholder: 'Escribe una nota...',
-          opener: addBtn,
-        });
-      }
+      quickTodoModal.openCreate({
+        heading: 'Nueva nota',
+        placeholder: 'Escribe una nota...',
+        opener: addBtn,
+      });
     };
     addBtn.addEventListener('click', onAdd);
 
+    // Notas: todo lo pendiente (incluye notas heredadas con fecha para no dejarlas inaccesibles).
     function matchesFilter(t) {
-      if (filter === 'done') return t.done;
-      if (t.done) return false;
-      if (filter === 'dated') return t.dueDate !== null;
-      if (filter === 'notes') return t.dueDate === null;
-      return true;
+      return filter === 'done' ? t.done : !t.done;
     }
 
     function sortItems(a, b) {
@@ -155,8 +138,6 @@ export default {
       const shown = items.filter(matchesFilter).sort(sortItems);
       const showClear = filter === 'done' && shown.length > 0;
       clearBtn.hidden = !showClear;
-      addBtn.hidden = filter === 'done';
-      addBtn.textContent = filter === 'dated' ? 'Nuevo pendiente' : 'Nueva nota';
       if (!showClear && clearConfirming) resetClearConfirm();
       list.render([{ items: shown }], EMPTY[filter]);
     }

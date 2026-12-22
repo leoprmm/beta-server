@@ -1,9 +1,8 @@
 // Lista reutilizable de To do con reconciliación ligera por id (evita parpadeos al marcar/crear).
 import './todoList.css';
 import { formatDateShort, todayYmd } from '../core/dateUtils.js';
-import { deleteTodo, toggleTodo } from '../core/todosStore.js';
-import { getMindSpaces, subscribeMindSpaces, addMindEntry, moveMindEntry } from '../core/mindStore.js';
-import { updateTodo } from '../core/todosStore.js';
+import { deleteTodo, moveTodoToMind, toggleTodo } from '../core/todosStore.js';
+import { getMindSpaces, subscribeMindSpaces } from '../core/mindStore.js';
 import { openMindSpacePicker, close as closeMindSpacePicker } from './mindSpacePicker.js';
 
 const DELETE_EXIT_MS = 220;
@@ -102,7 +101,7 @@ export function createTodoList(
     const xpBtn = actionBtn('btn-xp', 'toggle', '');
     const editBtn = iconActionBtn('todo-edit-btn', 'edit', 'Editar', PENCIL_ICON);
     const deleteBtn = iconActionBtn('todo-delete-btn', 'delete', 'Eliminar', TRASH_ICON);
-    const mindBtn = iconActionBtn('todo-mind-btn', 'mind', 'Guardar en Mind', MIND_ICON);
+    const mindBtn = iconActionBtn('todo-mind-btn', 'mind', 'Mover a Mind', MIND_ICON);
     mindBtn.hidden = false;
     const actions = el('div', 'todo-actions');
     actions.append(xpBtn, editBtn, deleteBtn, mindBtn);
@@ -122,10 +121,6 @@ export function createTodoList(
     badgeEl.hidden = !(item.dueDate === null && showNoteBadge);
     if (mindBtn) {
       mindBtn.hidden = false;
-      const saved = Boolean(item.savedToMind || item.savedToMindSpaceId);
-      mindBtn.classList.toggle('is-active', saved);
-      mindBtn.setAttribute('aria-pressed', String(saved));
-      mindBtn.title = saved ? 'Guardada en Mind' : 'Guardar en Mind';
     }
 
     if (item.dueDate) {
@@ -328,58 +323,22 @@ export function createTodoList(
       openMindSpacePicker({
         title: item.title,
         opener: btn,
-        currentSpaceId: item.savedToMindSpaceId,
         onSelect: async (space) => {
-          if (
-            item.savedToMindSpaceId &&
-            item.savedToMindEntryId &&
-            item.savedToMindSpaceId === space.id
-          ) {
-            return;
+          setCardButtonsDisabled(li, true);
+          try {
+            await moveTodoToMind(id, space.id);
+            // La tarjeta desaparece sola: el store ya quitó la nota tras confirmar la escritura en Mind.
+          } catch (err) {
+            console.error('[todoList] no se pudo mover la nota a Mind:', err);
+            if (li.isConnected) {
+              setCardButtonsDisabled(li, false);
+              showFloatReward(id, {
+                xp: 0,
+                leveledUp: false,
+                _feedback: 'No se pudo mover a Mind',
+              });
+            }
           }
-          if (
-            item.savedToMindSpaceId &&
-            item.savedToMindEntryId
-          ) {
-            await moveMindEntry(
-              item.savedToMindSpaceId,
-              item.savedToMindEntryId,
-              space.id,
-              item,
-            );
-            await updateTodo(id, {
-              savedToMind: true,
-              savedToMindSpaceId: space.id,
-              savedToMindEntryId: item.savedToMindEntryId,
-            });
-          } else {
-            const entry = await addMindEntry(space.id, item.title, {
-              todoId: item.id,
-              dueDate: item.dueDate,
-            });
-            await updateTodo(id, {
-              savedToMind: true,
-              savedToMindSpaceId: space.id,
-              savedToMindEntryId: entry?.id ?? null,
-            });
-          }
-          showFloatReward(id, {
-            xp: 0,
-            leveledUp: false,
-            _feedback: `Guardada en ${space.title} ✓`,
-          });
-        },
-        onUnlink: async () => {
-          await updateTodo(id, {
-            savedToMind: false,
-            savedToMindSpaceId: null,
-            savedToMindEntryId: null,
-          });
-          showFloatReward(id, {
-            xp: 0,
-            leveledUp: false,
-            _feedback: 'Vínculo quitado',
-          });
         },
       });
     }

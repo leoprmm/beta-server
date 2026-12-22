@@ -89,18 +89,6 @@
   border-radius: var(--radius);
 }
 
-.qmodal-date-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.qmodal-date-row input[type='date'] {
-  flex: 1 1 150px;
-  min-width: 0;
-}
-
 .qmodal-hint {
   font-size: 0.8125rem;
 }
@@ -111,14 +99,6 @@
   gap: 8px;
 }
 
-.qmodal-form.is-pending .qmodal-footer {
-  justify-content: flex-start;
-}
-
-.qmodal-form.is-pending [data-role='cancel'] {
-  display: none;
-}
-
 .qmodal-day-list[hidden],
 .qmodal-form [hidden] {
   display: none;
@@ -127,6 +107,34 @@
 .qmodal-day-list {
   padding-top: 4px;
   border-top: 1px solid var(--border);
+}
+
+.qmodal-risk-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.qmodal-risk-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.qmodal-risk-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.qmodal-risk-meta {
+  flex: none;
+  font-size: 0.8125rem;
 }
 
 @media (min-width: 768px) {

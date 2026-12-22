@@ -4,7 +4,7 @@
 import { repo } from '../data/repo.js';
 import { normalizeDueDate } from './dateUtils.js';
 import { applyRewardOptimistic, awardedAmountOf, rewardForTodo } from './progression.js';
-import { updateMindEntry } from './mindStore.js';
+import { addMindEntryConfirmed, deleteMindEntry, updateMindEntry } from './mindStore.js';
 
 const COLLECTION = 'todos';
 
@@ -335,6 +335,56 @@ export async function deleteTodo(id) {
   });
 
   return true;
+}
+
+// Elimina un todo y RESUELVE solo cuando el borrado quedó confirmado; si falla, restaura y lanza.
+async function deleteTodoConfirmed(id) {
+  const current = getTodoById(id);
+  if (!current) return false;
+
+  items = items.filter((t) => t.id !== id);
+  emit();
+
+  await enqueueForId(id, async () => {
+    try {
+      await repo.remove(COLLECTION, id);
+    } catch (err) {
+      console.error('[todosStore] error al eliminar todo, revirtiendo:', err);
+      if (!items.some((t) => t.id === current.id)) {
+        items = [...items, current];
+        emit();
+      }
+      throw err;
+    }
+  });
+  return true;
+}
+
+// Mueve una nota a un espacio de Mind SIN duplicarla:
+// 1) guarda la entrada en Mind y espera la confirmación de la escritura;
+// 2) solo entonces borra la nota de To do (UI y repo).
+// Si falla el paso 1, la nota no se toca. Si falla el paso 2, se deshace la entrada de Mind.
+export async function moveTodoToMind(id, spaceId) {
+  const todo = getTodoById(id);
+  if (!todo) return null;
+
+  const alreadyInTarget = todo.savedToMindSpaceId === spaceId && todo.savedToMindEntryId;
+  const entry = alreadyInTarget
+    ? { id: todo.savedToMindEntryId }
+    : await addMindEntryConfirmed(spaceId, todo.title, { dueDate: todo.dueDate });
+
+  try {
+    await deleteTodoConfirmed(id);
+  } catch (err) {
+    if (!alreadyInTarget) await deleteMindEntry(spaceId, entry.id).catch(() => {});
+    throw err;
+  }
+
+  // Vínculo antiguo (legado) en otro espacio: se retira para que tampoco quede duplicada ahí.
+  if (todo.savedToMindSpaceId && todo.savedToMindEntryId && !alreadyInTarget) {
+    await deleteMindEntry(todo.savedToMindSpaceId, todo.savedToMindEntryId).catch(() => {});
+  }
+  return entry;
 }
 
 // Elimina en lote todos los items completados (done === true) sin revertir XP ya ganada.

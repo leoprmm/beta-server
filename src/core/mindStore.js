@@ -328,6 +328,46 @@ export async function addMindEntry(spaceId, text, meta = {}) {
   return updated ? entry : null;
 }
 
+// Agrega una entrada y RESUELVE solo cuando la escritura quedó confirmada en el repo.
+// Si falla, revierte la UI y lanza el error (para que quien llama NO borre el original).
+export async function addMindEntryConfirmed(spaceId, text, meta = {}) {
+  const clean = String(text ?? '').trim();
+  if (!clean) throw new Error('Texto vacío');
+  const current = getMindSpaceById(spaceId);
+  if (!current) throw new Error('Espacio de Mind no encontrado');
+
+  const now = Date.now();
+  const entry = normalizeEntry({
+    id: newId('e'),
+    text: clean,
+    createdAt: now,
+    xpAwarded: false,
+    rewardedXp: 0,
+    todoId: typeof meta.todoId === 'string' ? meta.todoId : null,
+    dueDate: typeof meta.dueDate === 'string' ? meta.dueDate : null,
+  });
+  const updated = { ...current, entries: [...current.entries, entry], updatedAt: now };
+
+  spaces = sortSpaces(spaces.map((s) => (s.id === spaceId ? updated : s)));
+  emit();
+
+  await enqueueForId(spaceId, async () => {
+    try {
+      await repo.save(COLLECTION, updated);
+    } catch (err) {
+      console.error('[mindStore] error al guardar entrada, revirtiendo:', err);
+      spaces = sortSpaces(
+        spaces.map((s) =>
+          s.id === spaceId ? { ...s, entries: s.entries.filter((e) => e.id !== entry.id) } : s,
+        ),
+      );
+      emit();
+      throw err;
+    }
+  });
+  return entry;
+}
+
 export async function updateMindEntry(spaceId, entryId, text, patch = {}) {
   const clean = typeof text === 'string' ? text.trim() : '';
   if (!clean) return null;

@@ -1,8 +1,8 @@
 import './home.css';
-import { getRollingWeekDays, todayYmd } from '../dateUtils.js';
+import { formatTimeHm, getRollingWeekDays, todayYmd } from '../dateUtils.js';
 import { getTodoById, getTodos, isTodosLoaded, subscribeTodos, toggleTodo } from '../todosStore.js';
-import { createTodoList } from '../../ui/todoList.js';
 import { quickTodoModal } from '../../ui/quickTodoModal.js';
+import { getRiskEvents, riskEventYmd, subscribeRisk } from '../riskStore.js';
 import {
   markPostitsDismissed,
   POSTIT_META_KEY,
@@ -26,6 +26,7 @@ export default {
 
   mount(container, ctx) {
     let todos = getTodos();
+    let riskEvents = getRiskEvents();
     let mounted = true;
     let metaLoaded = false;
     let postitState = null;
@@ -45,8 +46,9 @@ export default {
       <section class="home-due">
         <div class="home-section-head">
           <h2>Hoy</h2>
+          <span class="text-muted">Risk</span>
         </div>
-        <div data-role="list"></div>
+        <ul class="home-risk-list" data-role="list"></ul>
       </section>
       <section class="home-postits" data-role="postits-section" aria-label="Notas rápidas">
         <div class="home-postits-grid" data-role="postits-grid"></div>
@@ -58,40 +60,26 @@ export default {
     const postitsSection = q('postits-section');
     const postitsGrid = q('postits-grid');
 
-    // Notifica al header del shell cuando se completa una tarea para comentario discreto en vivo.
-    const handleToggle = (_item, res) => {
-      if (!res?.undone) {
-        window.dispatchEvent(new CustomEvent('lighter:todo-completed', { detail: res }));
-      }
-    };
-
     // Tira móvil de 7 días (Hoy .. Hoy + 6, sin días pasados)
     const onCalendarClick = (e) => {
       const btn = e.target.closest('[data-ymd]');
       if (!btn) return;
-      quickTodoModal.openDay(btn.dataset.ymd, { opener: btn, onToggle: handleToggle });
+      quickTodoModal.openDay(btn.dataset.ymd, { opener: btn });
     };
     calendarEl.addEventListener('click', onCalendarClick);
 
     function renderCalendar() {
       const days = getRollingWeekDays();
-      const pendingByDay = new Map();
-      const doneByDay = new Map();
-      for (const t of todos) {
-        if (!t.dueDate) continue;
-        if (t.done) doneByDay.set(t.dueDate, (doneByDay.get(t.dueDate) ?? 0) + 1);
-        else pendingByDay.set(t.dueDate, (pendingByDay.get(t.dueDate) ?? 0) + 1);
+      const countByDay = new Map();
+      for (const ev of riskEvents) {
+        const ymd = riskEventYmd(ev);
+        countByDay.set(ymd, (countByDay.get(ymd) ?? 0) + 1);
       }
 
       calendarEl.replaceChildren(
         ...days.map((d) => {
-          const pendingCount = pendingByDay.get(d.ymd) ?? 0;
-          const doneCount = doneByDay.get(d.ymd) ?? 0;
-          const cls = [
-            'home-day-btn',
-            d.isToday ? 'is-today' : '',
-            pendingCount > 0 ? 'has-pending' : doneCount > 0 ? 'has-only-done' : '',
-          ]
+          const count = countByDay.get(d.ymd) ?? 0;
+          const cls = ['home-day-btn', d.isToday ? 'is-today' : '', count > 0 ? 'has-pending' : '']
             .filter(Boolean)
             .join(' ');
           const btn = el('button', cls);
@@ -99,7 +87,7 @@ export default {
           btn.dataset.ymd = d.ymd;
           btn.setAttribute(
             'aria-label',
-            `${d.longLabel} ${d.dayNum}${pendingCount ? `, ${pendingCount} pendiente${pendingCount > 1 ? 's' : ''}` : ''}`,
+            `${d.longLabel} ${d.dayNum}${count ? `, ${count} evento${count > 1 ? 's' : ''} en Risk` : ''}`,
           );
           if (d.isToday) btn.setAttribute('aria-current', 'date');
           btn.append(
@@ -189,7 +177,6 @@ export default {
 
     function openQuickNoteModal(opener) {
       quickTodoModal.openCreate({
-        defaultDate: null,
         heading: 'Nueva nota rápida',
         placeholder: 'Escribe una nota rápida...',
         opener,
@@ -294,35 +281,46 @@ export default {
         evaluatePostits();
       });
 
-    // Hoy: solo !done && dueDate !== null && dueDate <= hoy (incluye atrasados, nunca notas)
-    const list = createTodoList(q('list'), {
-      hideDate: true,
-      showNoteBadge: false,
-      onToggle: handleToggle,
-      onEdit: (item, opener) => quickTodoModal.openEdit(item, { opener }),
-    });
+    // Hoy: eventos de Risk cuya fecha local es hoy (orden por hora).
+    const listEl = q('list');
 
     function renderDueNow() {
       const today = todayYmd();
-      const dueItems = todos
-        .filter((t) => !t.done && t.dueDate !== null && t.dueDate <= today)
-        .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
-      list.render([{ items: dueItems }], 'Nada pendiente por hoy 🎉');
+      const items = riskEvents
+        .filter((ev) => riskEventYmd(ev) === today)
+        .sort((a, b) => a.targetAt - b.targetAt);
+      if (!items.length) {
+        const empty = el('li', 'home-risk-empty text-muted', 'Nada en Risk para hoy 🎉');
+        listEl.replaceChildren(empty);
+        return;
+      }
+      listEl.replaceChildren(
+        ...items.map((ev) => {
+          const li = el('li', 'home-risk-item');
+          li.append(
+            el('span', 'home-risk-title', ev.title),
+            el('span', 'home-risk-meta text-muted', `${formatTimeHm(ev.targetAt)} · Imp. ${ev.importance}`),
+          );
+          return li;
+        }),
+      );
     }
 
     cleanup = [
       subscribeTodos((docs) => {
         todos = docs;
+        evaluatePostits();
+      }),
+      subscribeRisk((events) => {
+        riskEvents = events;
         renderCalendar();
         renderDueNow();
-        evaluatePostits();
       }),
       () => {
         mounted = false;
         commitStruckNotes();
       },
       () => window.removeEventListener('pagehide', commitStruckNotes),
-      () => list.destroy(),
       () => calendarEl.removeEventListener('click', onCalendarClick),
       () => postitsGrid.removeEventListener('click', onPostitsClick),
       () => postitsGrid.removeEventListener('dblclick', onPostitsDblClick),
